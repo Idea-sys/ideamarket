@@ -1,0 +1,192 @@
+// Shared IdeaMarket navigation and footer.
+import { Link } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { getCurrentUserFn, logoutUserFn, type SessionUser } from "@/server/auth.functions";
+
+const navItems = [
+  { to: "/", label: "خانه" },
+  { to: "/ideas", label: "کاوش ایده‌ها" },
+  { to: "/ideas/new", label: "ثبت ایده" },
+  { to: "/pricing", label: "اشتراک کسب‌وکار" },
+] as const;
+
+export function MainNav() {
+  const [open, setOpen] = useState(false);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  useEffect(() => {
+    let active = true;
+    getCurrentUserFn()
+      .then((value) => {
+        if (active) setUser(value);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return (
+    <header className="im-navbar">
+      <div className="im-container im-navbar-inner">
+        <Link to="/" className="im-logo">
+          <span className="im-logo-mark" aria-hidden="true">
+            💡
+          </span>{" "}
+          ایده‌مارکت
+        </Link>
+        <button
+          className="im-btn im-btn-ghost im-nav-toggle"
+          aria-expanded={open}
+          aria-controls="main-menu"
+          onClick={() => setOpen(!open)}
+        >
+          ☰ <span className="sr-only">منو</span>
+        </button>
+        <div id="main-menu" className={`im-nav-collapse${open ? " open" : ""}`}>
+          <nav aria-label="منوی اصلی">
+            <ul className="im-nav-links">
+              {navItems.map((n) => (
+                <li key={n.to}>
+                  <Link
+                    to={n.to}
+                    activeProps={{ className: "active" }}
+                    activeOptions={{ exact: true }}
+                  >
+                    {n.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="im-nav-actions">
+            {user ? (
+              <>
+                <Link
+                  to={
+                    user.role === "admin"
+                      ? "/admin"
+                      : user.role === "business"
+                        ? "/business"
+                        : "/dashboard"
+                  }
+                  className="im-btn im-btn-outline im-btn-sm"
+                >
+                  داشبورد
+                </Link>
+                <button
+                  className="im-btn im-btn-primary im-btn-sm"
+                  onClick={async () => {
+                    try {
+                      await logoutUserFn();
+                      window.location.assign("/");
+                    } catch {
+                      window.alert("خروج انجام نشد؛ دوباره تلاش کنید.");
+                    }
+                  }}
+                >
+                  خروج
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="im-btn im-btn-outline im-btn-sm">
+                  ورود
+                </Link>
+                <Link to="/register" className="im-btn im-btn-primary im-btn-sm">
+                  ثبت‌نام
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="im-footer">
+      <div className="im-container im-grid im-grid-4">
+        <div>
+          <h4>ایده‌مارکت</h4>
+          <p className="im-small">
+            پلی میان ایده‌پردازان خلاق و کسب‌وکارهایی که به دنبال محصول بعدی هستند.
+          </p>
+        </div>
+        <div>
+          <h4>پلتفرم</h4>
+          <ul>
+            <li>
+              <Link to="/ideas">کاوش ایده‌ها</Link>
+            </li>
+            <li>
+              <Link to="/ideas/new">ثبت ایده</Link>
+            </li>
+            <li>
+              <Link to="/pricing">تعرفه‌ها</Link>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <h4>حساب کاربری</h4>
+          <ul>
+            <li>
+              <Link to="/dashboard">داشبورد ایده‌پرداز</Link>
+            </li>
+            <li>
+              <Link to="/business">داشبورد کسب‌وکار</Link>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <h4>ارتباط با ما</h4>
+          <ul>
+            <li>info@ideamarket.ir</li>
+            <li>تهران، ایران</li>
+          </ul>
+        </div>
+      </div>
+      <div className="im-container im-footer-bottom">© ۱۴۰۵ ایده‌مارکت — پروژه دانشگاهی</div>
+    </footer>
+  );
+}
+
+export function PageShell({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <div className="im-proto-note" role="note">
+        نسخه نمایشی رابط کاربری — داده‌ها نمونه هستند و ذخیره نمی‌شوند.
+      </div>
+      <MainNav />
+      <main>{children}</main>
+      <Footer />
+    </>
+  );
+}
+
+export function DashboardSidebar({
+  items,
+  title,
+}: {
+  items: { label: string; href: string; active?: boolean }[];
+  title: string;
+}) {
+  return (
+    <aside className="im-sidebar" aria-label={title}>
+      <p className="im-label" style={{ padding: ".5rem .75rem" }}>
+        {title}
+      </p>
+      <ul>
+        {items.map((i) => (
+          <li key={i.label}>
+            <a href={i.href} className={i.active ? "active" : undefined}>
+              {i.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
