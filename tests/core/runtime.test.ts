@@ -7,7 +7,7 @@ it("independent Node runtime is configured and secrets are excluded", () => {
   assert.match(pkg.scripts.start, /scripts\/start\.mjs/);
   const launcher = readFileSync("scripts/start.mjs", "utf8");
   assert.match(launcher, /\.output\/server\/index\.mjs/);
-  assert.match(launcher, /process\.env\.NODE_ENV = 'production'/);
+  assert.match(launcher, /process\.env\.NODE_ENV = ["']production["']/);
   assert.ok(pkg.dependencies.mysql2);
   assert.ok(!pkg.devDependencies["@lovable.dev/vite-tanstack-config"]);
   assert.ok(!pkg.dependencies["@supabase/supabase-js"]);

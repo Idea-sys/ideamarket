@@ -1,13 +1,17 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { getCurrentUserFn } from "@/server/auth.functions";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { getCurrentUserFn, updateProfileNameFn, type SessionUser } from "@/server/auth.functions";
+import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
+import { persianMembershipDate, profileInitial } from "@/lib/profile-format";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
-import { IdeaCard, StatusBadge } from "@/components/im/ui";
-import { ideas } from "@/data/sample";
+import { FormField } from "@/components/im/ui";
 
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: async () => {
     const user = await getCurrentUserFn();
     if (user?.role !== "individual") throw redirect({ to: "/login" });
+    return { currentUser: user };
   },
   head: () => ({
     meta: [
@@ -28,10 +32,44 @@ const sidebar = [
 ];
 
 function UserDashboard() {
-  const mine = ideas.slice(0, 3).map((i, k) => ({
-    ...i,
-    status: (["approved", "pending", "rejected"] as const)[k] ?? "approved",
-  }));
+  const { currentUser } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [saveSuccess, setSaveSuccess] = useState("");
+  const displayName = editedName ?? currentUser.displayName;
+
+  function beginEditing() {
+    setDraftName(displayName);
+    setSaveError("");
+    setSaveSuccess("");
+    setEditing(true);
+  }
+
+  async function saveName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const result = await updateProfileNameFn({ data: { displayName: draftName } });
+      setEditedName(result.displayName);
+      queryClient.setQueryData<SessionUser | null>(CURRENT_USER_QUERY_KEY, (previous) =>
+        previous ? { ...previous, displayName: result.displayName } : previous,
+      );
+      setEditing(false);
+      setSaveSuccess("نام پروفایل با موفقیت ذخیره شد.");
+      await queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+    } catch {
+      setSaveError("ذخیره نام انجام نشد؛ نام را بررسی کنید و دوباره تلاش کنید.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <PageShell>
       <div className="im-container im-dash">
@@ -42,31 +80,52 @@ function UserDashboard() {
             className="im-card"
             style={{ display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}
           >
-            <div className="im-avatar" style={{ width: 64, height: 64, fontSize: "1.5rem" }}>
-              س
+            <div
+              className="im-avatar"
+              style={{ width: 64, height: 64, fontSize: "1.5rem" }}
+              aria-label={`حرف اول نام ${displayName}`}
+            >
+              {profileInitial(displayName, currentUser.email)}
             </div>
             <div style={{ flex: 1 }}>
               <h1 className="im-card-title" style={{ margin: 0 }}>
-                سارا محمدی
+                {displayName}
               </h1>
-              <p className="im-small im-muted">ایده‌پرداز · عضو از مهر ۱۴۰۴ · sara@example.com</p>
+              <p className="im-small im-muted">
+                ایده‌پرداز · عضو از {persianMembershipDate(currentUser.createdAt)} ·{" "}
+                <span dir="ltr">{currentUser.email}</span>
+              </p>
+              {saveSuccess && (
+                <p className="im-small" role="status">
+                  {saveSuccess}
+                </p>
+              )}
             </div>
-            <button className="im-btn im-btn-outline im-btn-sm">ویرایش پروفایل</button>
+            <button
+              type="button"
+              className="im-btn im-btn-outline im-btn-sm"
+              onClick={beginEditing}
+            >
+              ویرایش پروفایل
+            </button>
           </div>
           <div className="im-grid im-grid-3">
             <div className="im-card">
               <p className="im-muted im-small">ایده‌های منتشر شده</p>
-              <p className="im-stat">۳</p>
+              <p className="im-stat">—</p>
             </div>
             <div className="im-card">
               <p className="im-muted im-small">مجموع لایک‌ها</p>
-              <p className="im-stat">۸۸۵</p>
+              <p className="im-stat">—</p>
             </div>
             <div className="im-card">
               <p className="im-muted im-small">علاقه خرید</p>
-              <p className="im-stat">۳۰۵</p>
+              <p className="im-stat">—</p>
             </div>
           </div>
+          <p className="im-small im-muted">
+            آمار ایده‌ها هنوز به اطلاعات واقعی حساب متصل نشده است.
+          </p>
           <div id="my-ideas" className="im-card">
             <div className="im-toolbar" style={{ marginBottom: ".5rem" }}>
               <h2 className="im-card-title" style={{ margin: 0 }}>
@@ -88,56 +147,92 @@ function UserDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {mine.map((i) => (
-                    <tr key={i.id}>
-                      <td>{i.title}</td>
-                      <td>
-                        <StatusBadge status={i.status} />
-                      </td>
-                      <td>{i.likes}</td>
-                      <td>{i.interests}</td>
-                      <td style={{ display: "flex", gap: ".25rem" }}>
-                        <Link
-                          to="/ideas/$id"
-                          params={{ id: String(i.id) }}
-                          className="im-btn im-btn-ghost im-btn-sm"
-                        >
-                          مشاهده
-                        </Link>
-                        <Link to="/ideas/new" className="im-btn im-btn-outline im-btn-sm">
-                          ویرایش
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                  <tr>
+                    <td colSpan={5} className="im-muted">
+                      نمایش ایده‌های این حساب هنوز به پایگاه داده متصل نشده است.
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
           </div>
           <div id="saved">
             <h2 className="im-card-title">ایده‌های ذخیره‌شده</h2>
-            <div className="im-grid im-grid-3">
-              {ideas.slice(4, 7).map((i) => (
-                <IdeaCard key={i.id} idea={i} />
-              ))}
-            </div>
+            <div className="im-card im-muted">نمایش ایده‌های ذخیره‌شده در فاز بعد فعال می‌شود.</div>
           </div>
           <div id="activity" className="im-card">
             <h2 className="im-card-title">فعالیت‌های اخیر</h2>
-            <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-              {[
-                "شرکت نوآوران سبز به «گلدان هوشمند» علاقه نشان داد — ۲ ساعت پیش",
-                "۱۲ لایک جدید برای «پایه تاشوی بامبو» — دیروز",
-                "ایده «کوله‌پشتی ماژولار» در انتظار بررسی است — ۳ روز پیش",
-              ].map((a) => (
-                <li key={a} className="im-comment" style={{ paddingBlock: ".6rem" }}>
-                  • {a}
-                </li>
-              ))}
-            </ul>
+            <p className="im-muted im-small">تاریخچه فعالیت‌های واقعی هنوز متصل نشده است.</p>
           </div>
         </div>
       </div>
+      {editing && (
+        <div
+          className="im-dialog-backdrop"
+          onClick={() => {
+            if (!saving) setEditing(false);
+          }}
+        >
+          <div
+            className="im-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-edit-title"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !saving) setEditing(false);
+            }}
+          >
+            <form onSubmit={saveName}>
+              <h2 id="profile-edit-title" className="im-card-title">
+                ویرایش پروفایل
+              </h2>
+              <FormField id="profile-display-name" label="نام و نام خانوادگی">
+                <input
+                  id="profile-display-name"
+                  className="im-input"
+                  value={draftName}
+                  onChange={(event) => setDraftName(event.target.value)}
+                  minLength={2}
+                  maxLength={120}
+                  required
+                  autoFocus
+                  autoComplete="name"
+                  disabled={saving}
+                />
+              </FormField>
+              <FormField id="profile-email" label="ایمیل (غیرقابل ویرایش)">
+                <input
+                  id="profile-email"
+                  className="im-input"
+                  value={currentUser.email}
+                  dir="ltr"
+                  type="email"
+                  readOnly
+                />
+              </FormField>
+              {saveError && (
+                <p className="im-error" role="alert">
+                  {saveError}
+                </p>
+              )}
+              <div className="im-dialog-actions">
+                <button
+                  type="button"
+                  className="im-btn im-btn-outline"
+                  disabled={saving}
+                  onClick={() => setEditing(false)}
+                >
+                  انصراف
+                </button>
+                <button type="submit" className="im-btn im-btn-primary" disabled={saving}>
+                  {saving ? "در حال ذخیره..." : "ذخیره تغییرات"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }

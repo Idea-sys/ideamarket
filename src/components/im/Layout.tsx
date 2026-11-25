@@ -1,7 +1,8 @@
 // Shared IdeaMarket navigation and footer.
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { getCurrentUserFn, logoutUserFn, type SessionUser } from "@/server/auth.functions";
+import { useState, type ReactNode } from "react";
+import { logoutUserFn } from "@/server/auth.functions";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 const navItems = [
   { to: "/", label: "خانه" },
@@ -12,20 +13,7 @@ const navItems = [
 
 export function MainNav() {
   const [open, setOpen] = useState(false);
-  const [user, setUser] = useState<SessionUser | null>(null);
-  useEffect(() => {
-    let active = true;
-    getCurrentUserFn()
-      .then((value) => {
-        if (active) setUser(value);
-      })
-      .catch(() => {
-        if (active) setUser(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { data: user, isPending } = useCurrentUser();
   return (
     <header className="im-navbar">
       <div className="im-container im-navbar-inner">
@@ -62,6 +50,18 @@ export function MainNav() {
           <div className="im-nav-actions">
             {user ? (
               <>
+                <span
+                  className="im-small im-muted"
+                  title={user.displayName}
+                  style={{
+                    maxWidth: "12rem",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {user.displayName}
+                </span>
                 <Link
                   to={
                     user.role === "admin"
@@ -88,6 +88,10 @@ export function MainNav() {
                   خروج
                 </button>
               </>
+            ) : isPending ? (
+              <span className="im-small im-muted" role="status">
+                در حال بررسی حساب...
+              </span>
             ) : (
               <>
                 <Link to="/login" className="im-btn im-btn-outline im-btn-sm">
@@ -157,7 +161,7 @@ export function PageShell({ children }: { children: ReactNode }) {
   return (
     <>
       <div className="im-proto-note" role="note">
-        نسخه نمایشی رابط کاربری — داده‌ها نمونه هستند و ذخیره نمی‌شوند.
+        بخش ایده‌ها و آمار هنوز نمایشی است؛ اطلاعات پروفایل کاربران به حساب واقعی متصل است.
       </div>
       <MainNav />
       <main>{children}</main>
