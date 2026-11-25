@@ -5,7 +5,8 @@ import { getCurrentUserFn, updateProfileNameFn, type SessionUser } from "@/serve
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
 import { persianMembershipDate, profileInitial } from "@/lib/profile-format";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
-import { FormField } from "@/components/im/ui";
+import { FormField, StatusBadge } from "@/components/im/ui";
+import { getMyIdeasFn } from "@/server/ideas.functions";
 
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: async () => {
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/dashboard")({
     if (user?.role !== "individual") throw redirect({ to: "/login" });
     return { currentUser: user };
   },
+  loader: () => getMyIdeasFn(),
   head: () => ({
     meta: [
       { title: "داشبورد ایده‌پرداز | ایده‌مارکت" },
@@ -33,6 +35,10 @@ const sidebar = [
 
 function UserDashboard() {
   const { currentUser } = Route.useRouteContext();
+  const myIdeas = Route.useLoaderData();
+  const approved = myIdeas.filter((idea) => idea.status === "approved");
+  const likes = myIdeas.reduce((count, idea) => count + idea.likes, 0);
+  const interests = myIdeas.reduce((count, idea) => count + idea.interests, 0);
   const queryClient = useQueryClient();
   const [editedName, setEditedName] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -112,19 +118,19 @@ function UserDashboard() {
           <div className="im-grid im-grid-3">
             <div className="im-card">
               <p className="im-muted im-small">ایده‌های منتشر شده</p>
-              <p className="im-stat">—</p>
+              <p className="im-stat">{approved.length.toLocaleString("fa-IR")}</p>
             </div>
             <div className="im-card">
               <p className="im-muted im-small">مجموع لایک‌ها</p>
-              <p className="im-stat">—</p>
+              <p className="im-stat">{likes.toLocaleString("fa-IR")}</p>
             </div>
             <div className="im-card">
               <p className="im-muted im-small">علاقه خرید</p>
-              <p className="im-stat">—</p>
+              <p className="im-stat">{interests.toLocaleString("fa-IR")}</p>
             </div>
           </div>
           <p className="im-small im-muted">
-            آمار ایده‌ها هنوز به اطلاعات واقعی حساب متصل نشده است.
+            آمار بر اساس ایده‌های ثبت‌شده همین حساب محاسبه شده است.
           </p>
           <div id="my-ideas" className="im-card">
             <div className="im-toolbar" style={{ marginBottom: ".5rem" }}>
@@ -147,11 +153,33 @@ function UserDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td colSpan={5} className="im-muted">
-                      نمایش ایده‌های این حساب هنوز به پایگاه داده متصل نشده است.
-                    </td>
-                  </tr>
+                  {myIdeas.length ? (
+                    myIdeas.map((idea) => (
+                      <tr key={idea.id}>
+                        <td>{idea.title}</td>
+                        <td>
+                          <StatusBadge status={idea.status} />
+                        </td>
+                        <td>{idea.likes.toLocaleString("fa-IR")}</td>
+                        <td>{idea.interests.toLocaleString("fa-IR")}</td>
+                        <td>
+                          <Link
+                            to="/ideas/$id"
+                            params={{ id: idea.id }}
+                            className="im-btn im-btn-outline im-btn-sm"
+                          >
+                            مشاهده
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="im-muted">
+                        هنوز ایده‌ای ثبت نکرده‌اید.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

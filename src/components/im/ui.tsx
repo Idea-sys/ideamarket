@@ -3,19 +3,29 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { categories, categoryName, type Idea } from "@/data/sample";
+import type { IdeaSummary, IdeaCategory } from "@/server/ideas.functions";
+import { persianIdeaDate } from "@/lib/idea-format";
 
-export function IdeaCard({ idea }: { idea: Idea }) {
+export function IdeaCard({ idea }: { idea: Idea | IdeaSummary }) {
+  const category = "category_name" in idea ? idea.category_name : categoryName(idea.category_id);
+  const created = "category_name" in idea ? persianIdeaDate(idea.created_at) : idea.created_at;
   return (
     <article className="im-idea-card">
-      <img src={idea.image_path} alt={idea.title} loading="lazy" width={944} height={704} />
+      {idea.image_path ? (
+        <img src={idea.image_path} alt={idea.title} loading="lazy" width={944} height={704} />
+      ) : (
+        <div className="im-empty" style={{ aspectRatio: "4/3" }}>
+          🖼 بدون تصویر
+        </div>
+      )}
       <div className="im-idea-card-body">
-        <span className="im-badge">{categoryName(idea.category_id)}</span>
+        <span className="im-badge">{category}</span>
         <Link to="/ideas/$id" params={{ id: String(idea.id) }} className="im-idea-card-title">
           {idea.title}
         </Link>
         <p className="im-idea-card-desc">{idea.description}</p>
         <span className="im-small im-muted">
-          {idea.author} · {idea.created_at}
+          {idea.author} · {created}
         </span>
         <div className="im-idea-stats">
           <span title="لایک">❤ {idea.likes}</span>
@@ -60,9 +70,11 @@ export function SearchBar({
 export function CategoryFilter({
   value,
   onChange,
+  items = categories,
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
+  items?: readonly (Pick<IdeaCategory, "name" | "icon"> & { id: string | number })[];
 }) {
   return (
     <div className="im-chips" role="group" aria-label="فیلتر دسته‌بندی">
@@ -73,12 +85,12 @@ export function CategoryFilter({
       >
         همه
       </button>
-      {categories.map((c) => (
+      {items.map((c) => (
         <button
           type="button"
           key={c.id}
-          className={`im-chip${value === c.id ? " active" : ""}`}
-          onClick={() => onChange(c.id)}
+          className={`im-chip${value === Number(c.id) ? " active" : ""}`}
+          onClick={() => onChange(Number(c.id))}
         >
           {c.icon} {c.name}
         </button>
@@ -401,6 +413,7 @@ export function StatusBadge({ status }: { status: string }) {
     approved: ["تأیید شده", "im-badge-success"],
     pending: ["در انتظار", "im-badge-warning"],
     rejected: ["رد شده", "im-badge-danger"],
+    hidden: ["پنهان", "im-badge-warning"],
     active: ["فعال", "im-badge-success"],
     blocked: ["مسدود", "im-badge-danger"],
   };

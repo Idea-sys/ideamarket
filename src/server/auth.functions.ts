@@ -31,14 +31,6 @@ interface UserRow extends RowDataPacket {
   status: "active" | "disabled";
 }
 
-interface SessionRow extends RowDataPacket {
-  id: string;
-  email: string;
-  role: UserRow["role"];
-  profile_name: string | null;
-  created_at: Date | string;
-}
-
 export interface SessionUser {
   id: string;
   email: string;
@@ -65,34 +57,8 @@ async function createSession(userId: string, remembered = false): Promise<string
   return token;
 }
 
-async function loadSessionUser(): Promise<SessionUser | null> {
-  const token = getCookie(cookieName);
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const [rows] = await getPool().execute<SessionRow[]>(
-    `SELECT u.id, u.email, u.role, u.created_at,
-            CASE WHEN u.role = 'individual' THEN ip.display_name
-                 WHEN u.role = 'business' THEN bp.business_name
-                 ELSE NULL END AS profile_name
-       FROM sessions AS s INNER JOIN users AS u ON s.user_id = u.id
-       LEFT JOIN individual_profiles AS ip ON ip.user_id = u.id AND u.role = 'individual'
-       LEFT JOIN business_profiles AS bp ON bp.user_id = u.id AND u.role = 'business'
-      WHERE s.token_hash = ? AND s.revoked_at IS NULL
-        AND s.expires_at > UTC_TIMESTAMP(3) AND u.status = 'active' LIMIT 1`,
-    [sessionTokenHash(token)],
-  );
-  const user = rows[0];
-  if (!user) return null;
-  const joinedAt = user.created_at instanceof Date ? user.created_at : new Date(user.created_at);
-  return {
-    id: String(user.id),
-    email: user.email,
-    role: user.role,
-    displayName: user.profile_name?.trim() || (user.role === "admin" ? "مدیر" : user.email),
-    createdAt: Number.isFinite(joinedAt.getTime()) ? joinedAt.toISOString() : null,
-  };
-}
-
 export const getCurrentUserFn = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadSessionUser } = await import("./auth-session.server");
   return await loadSessionUser();
 });
 
@@ -106,7 +72,7 @@ export const updateProfileNameFn = createServerFn({ method: "POST" })
           .trim()
           .min(2)
           .max(180)
-          // eslint-disable-next-line no-control-regex -- Rejecting ASCII control characters is intentional.
+          // eslint-disable-next-line no-control-regex -- Intentionally reject ASCII control characters.
           .refine((name) => !/[\u0000-\u001f\u007f]/u.test(name), {
             message: "نام شامل کاراکتر نامعتبر است.",
           }),
@@ -114,6 +80,7 @@ export const updateProfileNameFn = createServerFn({ method: "POST" })
       .strict(),
   )
   .handler(async ({ data }) => {
+    const { loadSessionUser } = await import("./auth-session.server");
     const user = await loadSessionUser();
     if (!user) throw new Error("برای ویرایش پروفایل ابتدا وارد شوید.");
     if (user.role === "admin") {

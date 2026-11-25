@@ -31,7 +31,7 @@ describe("authenticated identity integration (unit/structural, not database E2E)
     assert.equal(persianMembershipDate("invalid"), "نامشخص");
   });
   it("reads actual role-specific profile names via session-scoped SQL", () => {
-    const code = source("src/server/auth.functions.ts");
+    const code = source("src/server/auth-session.server.ts");
     assert.match(code, /LEFT JOIN individual_profiles AS ip ON ip\.user_id = u\.id/);
     assert.match(code, /LEFT JOIN business_profiles AS bp ON bp\.user_id = u\.id/);
     assert.match(code, /THEN ip\.display_name/);
@@ -42,13 +42,7 @@ describe("authenticated identity integration (unit/structural, not database E2E)
     assert.match(code, /u\.status = 'active'/);
     assert.match(code, /sessionTokenHash\(token\)/);
     assert.match(code, /createdAt: Number\.isFinite/);
-    assert.doesNotMatch(
-      code.slice(
-        code.indexOf("async function loadSessionUser"),
-        code.indexOf("export const getCurrentUserFn"),
-      ),
-      /password_hash/,
-    );
+    assert.doesNotMatch(code, /password_hash/);
   });
   it("updates only the logged-in role's record using bound parameters", () => {
     const code = source("src/server/auth.functions.ts");

@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import hero from "@/assets/hero.jpg";
 import { PageShell } from "@/components/im/Layout";
 import { IdeaCard } from "@/components/im/ui";
-import { categories, ideas } from "@/data/sample";
+import { getIdeaCategoriesFn, getPublicIdeasFn } from "@/server/ideas.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,6 +20,13 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
+  loader: async () => {
+    const [categories, featured] = await Promise.all([
+      getIdeaCategoriesFn(),
+      getPublicIdeasFn({ data: { search: "", categoryId: null, sort: "popular", page: 1 } }),
+    ]);
+    return { categories, featured };
+  },
   component: Index,
 });
 
@@ -31,6 +38,7 @@ const steps = [
 ];
 
 function Index() {
+  const { categories, featured } = Route.useLoaderData();
   return (
     <PageShell>
       <section className="im-hero">
@@ -51,16 +59,12 @@ function Index() {
             </div>
             <div className="im-hero-stats">
               <div>
-                <strong>۴۵۰+</strong>
-                <span className="im-small">ایده فعال</span>
+                <strong>{featured.total.toLocaleString("fa-IR")}</strong>
+                <span className="im-small">ایده تأییدشده</span>
               </div>
               <div>
-                <strong>۱۲۰</strong>
-                <span className="im-small">کسب‌وکار</span>
-              </div>
-              <div>
-                <strong>۸٬۳۰۰</strong>
-                <span className="im-small">بازخورد</span>
+                <strong>{categories.length.toLocaleString("fa-IR")}</strong>
+                <span className="im-small">دسته‌بندی فعال</span>
               </div>
             </div>
           </div>
@@ -73,16 +77,18 @@ function Index() {
           <div className="im-toolbar">
             <div>
               <h2 className="im-section-title">ایده‌های منتخب</h2>
-              <p className="im-muted">پربازخوردترین ایده‌های این هفته</p>
+              <p className="im-muted">ایده‌های تأییدشده بر اساس تعداد پسندها</p>
             </div>
             <Link to="/ideas" className="im-btn im-btn-outline im-btn-sm">
               مشاهده همه
             </Link>
           </div>
           <div className="im-grid im-grid-4">
-            {ideas.slice(0, 4).map((i) => (
-              <IdeaCard key={i.id} idea={i} />
-            ))}
+            {featured.items.length ? (
+              featured.items.slice(0, 4).map((idea) => <IdeaCard key={idea.id} idea={idea} />)
+            ) : (
+              <p className="im-muted">هنوز ایده تأییدشده‌ای منتشر نشده است.</p>
+            )}
           </div>
         </div>
       </section>
@@ -93,14 +99,14 @@ function Index() {
           <p className="im-section-sub">ایده‌ها را بر اساس حوزه مورد علاقه‌تان مرور کنید.</p>
           <div className="im-grid im-grid-3">
             {categories.map((c) => (
-              <Link key={c.id} to="/ideas" search={{ cat: c.id }} className="im-cat-tile">
+              <Link key={c.id} to="/ideas" search={{ cat: Number(c.id) }} className="im-cat-tile">
                 <span className="im-cat-icon" aria-hidden="true">
                   {c.icon}
                 </span>
                 <span>
                   <strong>{c.name}</strong>
                   <br />
-                  <span className="im-small im-muted">{c.count} ایده</span>
+                  <span className="im-small im-muted">{c.count.toLocaleString("fa-IR")} ایده</span>
                 </span>
               </Link>
             ))}

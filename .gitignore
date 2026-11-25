@@ -38,3 +38,6 @@ dist-ssr
 *.pem
 *.key
 uploads/
+
+# Private idea images are never served as static public files.
+/var/

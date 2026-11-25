@@ -41,9 +41,10 @@ describe("authentication hardening - isolated tests / structural checks (not E2E
   });
   it("stores only hashes of random tokens, checks expiry and revocation, and deletes cookie on logout", () => {
     const source = read("src/server/auth.functions.ts");
-    assert.match(source, /s\.expires_at > UTC_TIMESTAMP\(3\)/);
-    assert.match(source, /s\.revoked_at IS NULL/);
-    assert.match(source, /sessionTokenHash\(token\)/);
+    const session = read("src/server/auth-session.server.ts");
+    assert.match(session, /s\.expires_at > UTC_TIMESTAMP\(3\)/);
+    assert.match(session, /s\.revoked_at IS NULL/);
+    assert.match(session, /sessionTokenHash\(token\)/);
     assert.match(source, /httpOnly: true/);
     assert.match(source, /secure: process\.env\["NODE_ENV"\] === "production"/);
     assert.match(source, /sameSite: "lax"/);

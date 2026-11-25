@@ -1,58 +1,68 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/im/Layout";
-import { CategoryFilter, EmptyState, IdeaCard, Pagination, SearchBar } from "@/components/im/ui";
-import { ideas } from "@/data/sample";
+import {
+  CategoryFilter,
+  EmptyState,
+  ErrorState,
+  IdeaCard,
+  Pagination,
+  SearchBar,
+} from "@/components/im/ui";
+import { getIdeaCategoriesFn, getPublicIdeasFn } from "@/server/ideas.functions";
 
 export const Route = createFileRoute("/ideas/")({
-  validateSearch: (s: Record<string, unknown>): { cat?: number } =>
-    s["cat"] ? { cat: Number(s["cat"]) } : {},
+  validateSearch: (params: Record<string, unknown>): { cat?: number } => {
+    const value = Number(params["cat"]);
+    return params["cat"] != null && Number.isSafeInteger(value) && value > 0 ? { cat: value } : {};
+  },
+  loader: async () => {
+    const [categories, initialIdeas] = await Promise.all([
+      getIdeaCategoriesFn(),
+      getPublicIdeasFn({ data: { search: "", categoryId: null, sort: "newest", page: 1 } }),
+    ]);
+    return { categories, initialIdeas };
+  },
   head: () => ({
     meta: [
       { title: "کاوش ایده‌ها | ایده‌مارکت" },
-      { name: "description", content: "جستجو و فیلتر ایده‌های محصول بر اساس دسته‌بندی و محبوبیت." },
-      { property: "og:title", content: "کاوش ایده‌ها | ایده‌مارکت" },
-      { property: "og:description", content: "ایده‌های محصول تازه را کشف کنید." },
+      { name: "description", content: "جستجو و فیلتر ایده‌های تأییدشده محصول." },
     ],
   }),
   component: Explore,
 });
 
-const PAGE_SIZE = 6; // Yii2: 'pagination' => ['pageSize' => 6]
-
 function Explore() {
+  const { categories, initialIdeas } = Route.useLoaderData();
   const { cat } = Route.useSearch();
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<number | null>(cat ?? null);
-  const [sort, setSort] = useState("popular");
+  const [sort, setSort] = useState<"popular" | "newest">("newest");
   const [page, setPage] = useState(1);
-
-  const list = useMemo(() => {
-    let r = ideas
-      .filter((i) => i.status === "approved" || true)
-      .filter((i) => (category ? i.category_id === category : true))
-      .filter((i) => (q ? i.title.includes(q) || i.description.includes(q) : true));
-    r =
-      sort === "popular"
-        ? [...r].sort((a, b) => b.likes - a.likes)
-        : [...r].sort((a, b) => b.id - a.id);
-    return r;
-  }, [q, category, sort]);
-  const total = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const shown = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
+  const filter = { search: q, categoryId: category ? String(category) : null, sort, page };
+  const list = useQuery({
+    queryKey: ["approved-ideas", q, category, sort, page],
+    queryFn: () => getPublicIdeasFn({ data: filter }),
+    initialData: !cat && !q && sort === "newest" && page === 1 ? initialIdeas : undefined,
+  });
+  const data = list.data;
   return (
     <PageShell>
       <section className="im-section">
         <div className="im-container">
           <h1 className="im-section-title">کاوش ایده‌ها</h1>
-          <p className="im-section-sub">{list.length} ایده یافت شد</p>
+          <p className="im-section-sub">
+            {data
+              ? `${data.total.toLocaleString("fa-IR")} ایده تأییدشده یافت شد`
+              : "در حال بارگذاری..."}
+          </p>
           <div className="im-toolbar">
             <div style={{ flex: "1 1 320px" }}>
               <SearchBar
                 value={q}
-                onChange={(v) => {
-                  setQ(v);
+                onChange={(value) => {
+                  setQ(value);
                   setPage(1);
                 }}
               />
@@ -65,7 +75,10 @@ function Explore() {
                 id="sort"
                 className="im-select"
                 value={sort}
-                onChange={(e) => setSort(e.target.value)}
+                onChange={(event) => {
+                  setSort(event.target.value as "popular" | "newest");
+                  setPage(1);
+                }}
               >
                 <option value="popular">محبوب‌ترین</option>
                 <option value="newest">جدیدترین</option>
@@ -74,27 +87,34 @@ function Explore() {
           </div>
           <div style={{ marginBottom: "1.5rem" }}>
             <CategoryFilter
+              items={categories}
               value={category}
-              onChange={(v) => {
-                setCategory(v);
+              onChange={(value) => {
+                setCategory(value);
                 setPage(1);
               }}
             />
           </div>
-          {shown.length ? (
+          {list.isError ? (
+            <ErrorState text="بارگذاری ایده‌ها انجام نشد." onRetry={() => void list.refetch()} />
+          ) : list.isPending ? (
+            <div className="im-muted">در حال دریافت ایده‌های واقعی...</div>
+          ) : data?.items.length ? (
             <div className="im-grid im-grid-3">
-              {shown.map((i) => (
-                <IdeaCard key={i.id} idea={i} />
+              {data.items.map((idea) => (
+                <IdeaCard key={idea.id} idea={idea} />
               ))}
             </div>
           ) : (
             <EmptyState
               icon="🔍"
               title="ایده‌ای پیدا نشد"
-              text="عبارت جستجو یا دسته‌بندی را تغییر دهید."
+              text="هنوز ایده تأییدشده‌ای وجود ندارد یا فیلتر را تغییر دهید."
             />
           )}
-          {total > 1 && <Pagination page={page} total={total} onChange={setPage} />}
+          {data && data.totalPages > 1 && (
+            <Pagination page={page} total={data.totalPages} onChange={setPage} />
+          )}
         </div>
       </section>
     </PageShell>

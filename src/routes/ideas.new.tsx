@@ -1,49 +1,108 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { useEffect, useState, type FormEvent } from "react";
 import { PageShell } from "@/components/im/Layout";
 import { FormField } from "@/components/im/ui";
-import { categories, categoryName } from "@/data/sample";
+import { getCurrentUserFn } from "@/server/auth.functions";
+import { getIdeaCategoriesFn } from "@/server/ideas.functions";
 
 export const Route = createFileRoute("/ideas/new")({
+  beforeLoad: async () => {
+    const user = await getCurrentUserFn();
+    if (user?.role !== "individual") throw redirect({ to: "/login" });
+  },
+  loader: () => getIdeaCategoriesFn(),
   head: () => ({
     meta: [
       { title: "ثبت ایده جدید | ایده‌مارکت" },
-      { name: "description", content: "ایده محصول خود را با عنوان، توضیح و تصویر ثبت کنید." },
-      { property: "og:title", content: "ثبت ایده جدید | ایده‌مارکت" },
-      { property: "og:description", content: "ایده خود را منتشر کنید." },
+      { name: "description", content: "ایده محصول خود را برای بررسی و انتشار ارسال کنید." },
     ],
   }),
   component: CreateIdea,
 });
 
-type Errors = { [K in "title" | "description" | "category_id" | "image"]?: string | undefined };
+type Errors = Partial<Record<"title" | "description" | "categoryId" | "image", string>>;
 
 function CreateIdea() {
-  const [form, setForm] = useState({ title: "", description: "", category_id: "" });
+  const categories = Route.useLoaderData();
+  const [form, setForm] = useState({ title: "", description: "", categoryId: "" });
+  const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
 
-  // Client checks for UX only — server-side validation must be added before any submission is saved.
-  const validate = () => {
-    const e: Errors = {};
-    if (form.title.trim().length < 5) e.title = "عنوان باید حداقل ۵ کاراکتر باشد.";
-    if (form.description.trim().length < 20) e.description = "توضیحات باید حداقل ۲۰ کاراکتر باشد.";
-    if (!form.category_id) e.category_id = "لطفاً یک دسته‌بندی انتخاب کنید.";
-    if (!image) e.image = "تصویر محصول الزامی است.";
-    setErrors(e);
-    return !Object.keys(e).length;
-  };
+  useEffect(
+    () => () => {
+      if (image) URL.revokeObjectURL(image);
+    },
+    [image],
+  );
 
-  const onFile = (f?: File) => {
-    if (!f) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type))
-      return setErrors({ ...errors, image: "فقط JPG، PNG یا WEBP مجاز است." });
-    if (f.size > 2 * 1024 * 1024)
-      return setErrors({ ...errors, image: "حجم تصویر نباید بیش از ۲ مگابایت باشد." });
-    setErrors({ ...errors, image: undefined });
-    setImage(URL.createObjectURL(f));
-  };
+  function onFile(next?: File) {
+    if (!next) {
+      setFile(null);
+      setImage(null);
+      return;
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(next.type)) {
+      setFile(null);
+      setImage(null);
+      setErrors((prev) => ({ ...prev, image: "فقط JPG، PNG یا WEBP مجاز است." }));
+      return;
+    }
+    if (next.size > 2 * 1024 * 1024 || next.size === 0) {
+      setFile(null);
+      setImage(null);
+      setErrors((prev) => ({ ...prev, image: "اندازه تصویر باید بین ۱ بایت و ۲ مگابایت باشد." }));
+      return;
+    }
+    setFile(next);
+    setImage(URL.createObjectURL(next));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.image;
+      return next;
+    });
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || submittedId) return;
+    const nextErrors: Errors = {};
+    if (form.title.trim().length < 5 || form.title.trim().length > 120)
+      nextErrors.title = "عنوان باید بین ۵ تا ۱۲۰ کاراکتر باشد.";
+    if (form.description.trim().length < 20 || form.description.trim().length > 10_000)
+      nextErrors.description = "توضیحات باید بین ۲۰ تا ۱۰٬۰۰۰ کاراکتر باشد.";
+    if (!categories.some((c) => c.id === form.categoryId))
+      nextErrors.categoryId = "دسته‌بندی معتبری انتخاب کنید.";
+    if (!file) nextErrors.image = "انتخاب تصویر محصول الزامی است.";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length || !file) return;
+    setSaving(true);
+    setSubmitError("");
+    try {
+      const payload = new FormData();
+      payload.set("title", form.title);
+      payload.set("description", form.description);
+      payload.set("categoryId", form.categoryId);
+      payload.set("image", file);
+      const response = await fetch("/api/idea-submissions", {
+        method: "POST",
+        body: payload,
+        credentials: "same-origin",
+      });
+      const result = (await response.json()) as { id?: string; error?: string };
+      if (!response.ok || !result.id) throw new Error(result.error || "ثبت ایده انجام نشد.");
+      setSubmittedId(result.id);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : "ثبت ایده انجام نشد؛ دوباره تلاش کنید.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <PageShell>
@@ -52,41 +111,38 @@ function CreateIdea() {
           <h1 className="im-section-title">ثبت ایده جدید</h1>
           <p className="im-section-sub">ایده شما پس از بررسی مدیر منتشر می‌شود.</p>
           <div className="im-grid im-grid-2" style={{ alignItems: "start" }}>
-            <form
-              className="im-card"
-              noValidate
-              encType="multipart/form-data"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setSubmitted(validate());
-              }}
-            >
+            <form className="im-card" noValidate onSubmit={submit}>
               <FormField id="idea-title" label="عنوان ایده" error={errors.title}>
                 <input
                   id="idea-title"
-                  name="Idea[title]"
                   className="im-input"
                   maxLength={120}
                   value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  onChange={(event) => setForm({ ...form, title: event.target.value })}
+                  disabled={saving || !!submittedId}
                 />
               </FormField>
-              <FormField id="idea-category" label="دسته‌بندی" error={errors.category_id}>
+              <FormField id="idea-category" label="دسته‌بندی" error={errors.categoryId}>
                 <select
                   id="idea-category"
-                  name="Idea[category_id]"
                   className="im-select"
-                  value={form.category_id}
-                  onChange={(e) => setForm({ ...form, category_id: e.target.value })}
+                  value={form.categoryId}
+                  onChange={(event) => setForm({ ...form, categoryId: event.target.value })}
+                  disabled={saving || !!submittedId}
                 >
                   <option value="">انتخاب کنید...</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
                     </option>
                   ))}
                 </select>
               </FormField>
+              {categories.length === 0 && (
+                <p className="im-small im-muted">
+                  هنوز دسته‌بندی فعالی وجود ندارد؛ ابتدا Migration دسته‌بندی‌ها را اجرا کنید.
+                </p>
+              )}
               <FormField
                 id="idea-description"
                 label="توضیحات"
@@ -95,10 +151,10 @@ function CreateIdea() {
               >
                 <textarea
                   id="idea-description"
-                  name="Idea[description]"
                   className="im-textarea"
                   value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  onChange={(event) => setForm({ ...form, description: event.target.value })}
+                  disabled={saving || !!submittedId}
                 />
               </FormField>
               <FormField
@@ -109,23 +165,32 @@ function CreateIdea() {
               >
                 <input
                   id="idea-image"
-                  name="Idea[imageFile]"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   className="im-input"
-                  onChange={(e) => onFile(e.target.files?.[0])}
+                  onChange={(event) => onFile(event.target.files?.[0])}
+                  disabled={saving || !!submittedId}
                 />
               </FormField>
-              <button type="submit" className="im-btn im-btn-primary im-btn-block">
-                ارسال برای بررسی
+              <button
+                type="submit"
+                className="im-btn im-btn-primary im-btn-block"
+                disabled={saving || !!submittedId || categories.length === 0}
+              >
+                {saving ? "در حال ثبت..." : submittedId ? "ایده ارسال شد" : "ارسال برای بررسی"}
               </button>
-              {submitted && (
+              {submitError && (
+                <p role="alert" className="im-error" style={{ marginTop: "1rem" }}>
+                  {submitError}
+                </p>
+              )}
+              {submittedId && (
                 <div className="im-alert im-alert-info" role="status" style={{ marginTop: "1rem" }}>
-                  فرم معتبر است. اتصال فرم به سرور هنوز تکمیل نشده است؛ این اطلاعات فعلاً ذخیره نشد.
+                  ایده شما ثبت شد و در انتظار بررسی مدیر است.{" "}
+                  <Link to="/dashboard">مشاهده در داشبورد</Link>
                 </div>
               )}
             </form>
-
             <div>
               <p className="im-label" style={{ marginBottom: ".5rem" }}>
                 پیش‌نمایش
@@ -143,7 +208,7 @@ function CreateIdea() {
                 )}
                 <div className="im-idea-card-body">
                   <span className="im-badge">
-                    {form.category_id ? categoryName(Number(form.category_id)) : "دسته‌بندی"}
+                    {categories.find((c) => c.id === form.categoryId)?.name ?? "دسته‌بندی"}
                   </span>
                   <strong>{form.title || "عنوان ایده شما"}</strong>
                   <p className="im-idea-card-desc">

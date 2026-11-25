@@ -18,9 +18,11 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ApiIdeaSubmissionsRouteImport } from './routes/api.idea-submissions'
 import { Route as IdeasIndexRouteImport } from './routes/ideas.index'
 import { Route as IdeasIdRouteImport } from './routes/ideas.$id'
 import { Route as IdeasNewRouteImport } from './routes/ideas.new'
+import { Route as ApiIdeaImageIdRouteImport } from './routes/api.idea-image.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -67,6 +69,11 @@ const RegisterRoute = RegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIdeaSubmissionsRoute = ApiIdeaSubmissionsRouteImport.update({
+  id: '/api/idea-submissions',
+  path: '/api/idea-submissions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IdeasIndexRoute = IdeasIndexRouteImport.update({
   id: '/ideas/',
   path: '/ideas/',
@@ -82,6 +89,11 @@ const IdeasNewRoute = IdeasNewRouteImport.update({
   path: '/ideas/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiIdeaImageIdRoute = ApiIdeaImageIdRouteImport.update({
+  id: '/api/idea-image/$id',
+  path: '/api/idea-image/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -93,9 +105,11 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
+  '/api/idea-submissions': typeof ApiIdeaSubmissionsRoute
   '/ideas/$id': typeof IdeasIdRoute
   '/ideas/new': typeof IdeasNewRoute
   '/ideas/': typeof IdeasIndexRoute
+  '/api/idea-image/$id': typeof ApiIdeaImageIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -107,9 +121,11 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
+  '/api/idea-submissions': typeof ApiIdeaSubmissionsRoute
   '/ideas/$id': typeof IdeasIdRoute
   '/ideas/new': typeof IdeasNewRoute
   '/ideas': typeof IdeasIndexRoute
+  '/api/idea-image/$id': typeof ApiIdeaImageIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -122,9 +138,11 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
+  '/api/idea-submissions': typeof ApiIdeaSubmissionsRoute
   '/ideas/$id': typeof IdeasIdRoute
   '/ideas/new': typeof IdeasNewRoute
   '/ideas/': typeof IdeasIndexRoute
+  '/api/idea-image/$id': typeof ApiIdeaImageIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -138,9 +156,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/pricing'
     | '/register'
+    | '/api/idea-submissions'
     | '/ideas/$id'
     | '/ideas/new'
     | '/ideas/'
+    | '/api/idea-image/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -152,9 +172,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/pricing'
     | '/register'
+    | '/api/idea-submissions'
     | '/ideas/$id'
     | '/ideas/new'
     | '/ideas'
+    | '/api/idea-image/$id'
   id:
     | '__root__'
     | '/'
@@ -166,9 +188,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/pricing'
     | '/register'
+    | '/api/idea-submissions'
     | '/ideas/$id'
     | '/ideas/new'
     | '/ideas/'
+    | '/api/idea-image/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -181,9 +205,11 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   PricingRoute: typeof PricingRoute
   RegisterRoute: typeof RegisterRoute
+  ApiIdeaSubmissionsRoute: typeof ApiIdeaSubmissionsRoute
   IdeasIdRoute: typeof IdeasIdRoute
   IdeasNewRoute: typeof IdeasNewRoute
   IdeasIndexRoute: typeof IdeasIndexRoute
+  ApiIdeaImageIdRoute: typeof ApiIdeaImageIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -251,6 +277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/idea-submissions': {
+      id: '/api/idea-submissions'
+      path: '/api/idea-submissions'
+      fullPath: '/api/idea-submissions'
+      preLoaderRoute: typeof ApiIdeaSubmissionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ideas/': {
       id: '/ideas/'
       path: '/ideas'
@@ -272,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IdeasNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/idea-image/$id': {
+      id: '/api/idea-image/$id'
+      path: '/api/idea-image/$id'
+      fullPath: '/api/idea-image/$id'
+      preLoaderRoute: typeof ApiIdeaImageIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -285,9 +325,11 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   PricingRoute: PricingRoute,
   RegisterRoute: RegisterRoute,
+  ApiIdeaSubmissionsRoute: ApiIdeaSubmissionsRoute,
   IdeasIdRoute: IdeasIdRoute,
   IdeasNewRoute: IdeasNewRoute,
   IdeasIndexRoute: IdeasIndexRoute,
+  ApiIdeaImageIdRoute: ApiIdeaImageIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

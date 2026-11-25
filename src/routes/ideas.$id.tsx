@@ -1,29 +1,39 @@
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { PageShell } from "@/components/im/Layout";
-import { CommentForm, CommentList, IdeaCard, InterestButton, LikeButton } from "@/components/im/ui";
-import { categoryName, ideas, sampleComments } from "@/data/sample";
+import { IdeaCard, StatusBadge } from "@/components/im/ui";
+import { getIdeaDetailFn, getPublicIdeasFn } from "@/server/ideas.functions";
+import { persianIdeaDate } from "@/lib/idea-format";
 
 export const Route = createFileRoute("/ideas/$id")({
-  loader: ({ params }) => {
-    const idea = ideas.find((i) => i.id === Number(params.id));
+  loader: async ({ params }) => {
+    if (!/^[1-9][0-9]{0,19}$/.test(params.id)) throw notFound();
+    const idea = await getIdeaDetailFn({ data: { id: params.id } });
     if (!idea) throw notFound();
-    return { idea };
+    const related = await getPublicIdeasFn({
+      data: {
+        search: "",
+        categoryId: String(idea.category_id),
+        sort: "newest",
+        page: 1,
+      },
+    });
+    return { idea, related: related.items.filter((item) => item.id !== idea.id).slice(0, 3) };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
       ? [
           { title: `${loaderData.idea.title} | ایده‌مارکت` },
-          { name: "description", content: loaderData.idea.description },
-          { property: "og:title", content: loaderData.idea.title },
-          { property: "og:description", content: loaderData.idea.description },
+          { name: "description", content: loaderData.idea.description.slice(0, 160) },
+          ...(loaderData.idea.status === "approved"
+            ? []
+            : [{ name: "robots", content: "noindex" }]),
         ]
       : [{ title: "ایده یافت نشد | ایده‌مارکت" }, { name: "robots", content: "noindex" }],
   }),
   notFoundComponent: () => (
     <PageShell>
       <div className="im-container im-section im-empty">
-        <p>این ایده وجود ندارد.</p>
+        <p>این ایده وجود ندارد یا اجازه مشاهده آن را ندارید.</p>
         <Link to="/ideas" className="im-btn im-btn-primary">
           بازگشت
         </Link>
@@ -34,55 +44,50 @@ export const Route = createFileRoute("/ideas/$id")({
 });
 
 function IdeaView() {
-  const { idea } = Route.useLoaderData();
-  const [comments, setComments] = useState(sampleComments);
-  const related = ideas
-    .filter((i) => i.id !== idea.id && i.category_id === idea.category_id)
-    .concat(ideas.filter((i) => i.id !== idea.id))
-    .slice(0, 3);
-
+  const { idea, related } = Route.useLoaderData();
   return (
     <PageShell>
       <section className="im-section">
         <div className="im-container">
           <nav className="im-small im-muted" aria-label="مسیر">
-            <Link to="/ideas">ایده‌ها</Link> / {categoryName(idea.category_id)}
+            <Link to="/ideas">ایده‌ها</Link> / {idea.category_name}
           </nav>
           <div className="im-grid im-grid-2" style={{ marginTop: "1rem", alignItems: "start" }}>
             <div>
-              <img
-                src={idea.image_path}
-                alt={idea.title}
-                width={944}
-                height={704}
-                style={{ width: "100%", borderRadius: "var(--radius)" }}
-              />
-              <div className="im-grid im-grid-3" style={{ marginTop: ".75rem" }}>
-                {[0, 1, 2].map((k) => (
-                  <img
-                    key={k}
-                    src={idea.image_path}
-                    alt=""
-                    loading="lazy"
-                    style={{ width: "100%", borderRadius: 8, opacity: k ? 0.7 : 1 }}
-                  />
-                ))}
-              </div>
+              {idea.image_path ? (
+                <img
+                  src={idea.image_path}
+                  alt={idea.title}
+                  width={944}
+                  height={704}
+                  style={{ width: "100%", borderRadius: "var(--radius)" }}
+                />
+              ) : (
+                <div className="im-empty" style={{ aspectRatio: "4/3" }}>
+                  🖼 بدون تصویر
+                </div>
+              )}
             </div>
             <div>
-              <span className="im-badge">{categoryName(idea.category_id)}</span>
+              <span className="im-badge">{idea.category_name}</span>
+              {idea.status !== "approved" && (
+                <div style={{ marginTop: ".5rem" }}>
+                  <StatusBadge status={idea.status} />
+                </div>
+              )}
               <h1 className="im-section-title" style={{ marginTop: ".5rem" }}>
                 {idea.title}
               </h1>
-              <p className="im-small im-muted">منتشر شده در {idea.created_at}</p>
-              <p style={{ marginBlock: "1rem" }}>
-                {idea.description} این ایده با هدف حل یک نیاز روزمره طراحی شده و ایده‌پرداز به دنبال
-                تولیدکننده‌ای برای ساخت نمونه اولیه است.
-              </p>
-              <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap" }}>
-                <LikeButton count={idea.likes} />
-                <InterestButton count={idea.interests} />
+              <p className="im-small im-muted">ثبت شده در {persianIdeaDate(idea.created_at)}</p>
+              <p style={{ marginBlock: "1rem", whiteSpace: "pre-wrap" }}>{idea.description}</p>
+              <div className="im-idea-stats">
+                <span>❤ {idea.likes} پسند</span>
+                <span>💬 {idea.comments} نظر</span>
+                <span>🛒 {idea.interests} علاقه به خرید</span>
               </div>
+              <p className="im-small im-muted" style={{ marginTop: ".75rem" }}>
+                ثبت لایک، نظر و علاقه خرید در مرحله بعد فعال می‌شود.
+              </p>
               <div
                 className="im-card"
                 style={{
@@ -92,37 +97,31 @@ function IdeaView() {
                   alignItems: "center",
                 }}
               >
-                <div className="im-avatar">{idea.author[0]}</div>
+                <div className="im-avatar">{idea.author.slice(0, 1)}</div>
                 <div>
                   <strong>{idea.author}</strong>
                   <br />
-                  <span className="im-small im-muted">ایده‌پرداز · ۴ ایده منتشر شده</span>
+                  <span className="im-small im-muted">ایده‌پرداز</span>
                 </div>
               </div>
             </div>
           </div>
-
           <div className="im-card" style={{ marginTop: "2rem" }}>
-            <h2 className="im-card-title">نظرات ({comments.length})</h2>
-            <CommentForm
-              onAdd={(text) =>
-                setComments([
-                  { id: Date.now(), author: "شما (نمایشی)", text, date: "همین الان" },
-                  ...comments,
-                ])
-              }
-            />
-            <CommentList comments={comments} />
+            <h2 className="im-card-title">نظرات ({idea.comments})</h2>
+            <p className="im-muted im-small">نمایش و ارسال نظر در فاز تعاملات فعال می‌شود.</p>
           </div>
-
-          <h2 className="im-section-title" style={{ marginTop: "3rem" }}>
-            ایده‌های مرتبط
-          </h2>
-          <div className="im-grid im-grid-3" style={{ marginTop: "1rem" }}>
-            {related.map((i) => (
-              <IdeaCard key={i.id} idea={i} />
-            ))}
-          </div>
+          {related.length > 0 && (
+            <>
+              <h2 className="im-section-title" style={{ marginTop: "3rem" }}>
+                ایده‌های مرتبط
+              </h2>
+              <div className="im-grid im-grid-3" style={{ marginTop: "1rem" }}>
+                {related.map((item) => (
+                  <IdeaCard key={item.id} idea={item} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </section>
     </PageShell>
