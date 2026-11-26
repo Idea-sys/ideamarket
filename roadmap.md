@@ -1,29 +1,34 @@
-# IdeaMarket — status and release checklist (2026-11-26)
+# IdeaMarket — status / academic release candidate (2026-11-26)
 
-The source archive is a reconstruction, not the live Windows repository. Confirm status against commits and run tests before release.
+This archive is reconstructed from the previously shared code; it is **not** the user's live Windows Git repo. Confirm commits, dependencies, DB state and browser behavior there before sign-off.
 
-## Functional phases
+## Completed functional phases — based on user-reported manual tests
 
-- [x] Phase 1: Real individual and business profile identity, authenticated sessions.
-- [x] Phase 2: Real idea submissions, bounded image uploads, private media, categories and public approved ideas.
-- [x] Phase 3: Admin moderation, rejection reasons, transaction audit, image access.
-- [x] Phase 4: Likes, comments, saved ideas, purchase interest with role checks.
-- [x] Phase 5: Reports, content moderation/restoration and admin audit.
-- [x] Phase 6: Database subscription plans, one-time free trial, paid subscription *requests*, server-side premium checks, admin queue and business analytics.
+- [x] Phase 1: authenticated profiles and identity (Individual / Business / Admin).
+- [x] Phase 2: real idea submissions, bounded images and public approved listings.
+- [x] Phase 3: admin moderation with audit logs and image access.
+- [x] Phase 4: likes, comments, saves and purchase interests.
+- [x] Phase 5: reporting, moderation, restoration and audit.
+- [x] Phase 6: DB-backed plans, one-time Trial, paid subscription **requests** and premium access gating.
+- [x] Phase 7A: user reported 8/8 manual browser quality tests successful.
+- [x] Phase 7B: user reported 7/7 manual security/integration tests successful; Windows Build/Typecheck, 87 Core, 17 Vitest, ESLint (0 errors), read-only DB audit also passed after correcting 2 formatting-sensitive test assertions.
 
-Above checkmarks mean the user reported passing browser/manual MySQL tests for those phases. They do **not** imply independent production security certification.
+These checks do **not** constitute independent production security certification.
 
-## Final quality / release
+## Phase 7C — academic release candidate / pending user acceptance
 
-- [x] Phase 7A browser quality pass: user reported 8/8 manual browser checks passed (Windows automated output not supplied in this conversation).
-- [ ] Phase 7B integration/security: patch prepared; requires Windows Build/Typecheck/lint, MySQL read-only audit and browser regression before sign-off.
-- [ ] Phase 7C release candidate: full cross-role regression, accessibility/UX acceptance and deployment runbook sign-off.
-- [ ] Full regression: roles, login/logout, private images, approved/rejected/hidden content, reports and subscriptions using `ideamarket_test`.
-- [ ] Real production deployment: HTTPS, trusted origin, secrets, security headers, backups/restore drill, scheduled auth-rate-limit cleanup, access logs and monitoring.
-- [ ] Decide and implement **real** email verification/password recovery. Currently disabled (no email is sent).
-- [ ] Agree and implement a verified payment provider + currency, callback verification, reconciliation/refunds and accounting **before accepting money**. A paid request does not grant access.
-- [ ] Decide and implement direct business-inquiry workflows if that feature is to be advertised. It is not yet live.
-- [ ] A full accessibility audit (keyboard, focus traps in modal dialogs, screen reader, contrast, mobile devices).
-- [ ] Production database migration/rollback plan and data retention policy for reports and audit logs.
+- [x] Add guarded, read-only release-preflight checks (test/production mode, DB target, build artifacts, upload directory safety).
+- [x] Add loopback-only, unauthenticated HTTP smoke tool checking public pages, security headers, RTL and invalid private media ID.
+- [x] Unit-test both tools without network or database writes (five new Core tests; 91/91 Core checks passed in authoring environment).
+- [x] Update Persian developer README and prepare explicit delivery/acceptance checklist.
+- [ ] Windows: Build / Typecheck / Core / Vitest / ESLint / Git whitespace and read-only DB audit.
+- [ ] Windows: preflight and HTTP smoke tool run against `ideamarket_test`.
+- [ ] Windows: cross-role manual regression, export/backup exercise, mobile/keyboard checks, and final screenshots.
+- [ ] Sign off and Git commit Phase 7C after the user confirms checks.
 
-Core implementation: TypeScript + TanStack Start + React + MySQL (no separate backend). Keep the Lovable visual identity and Persian RTL layout.
+## Outside academic release scope — not complete
+
+- Verified real payment gateway, provider callback validation, currency/reconciliation, refunds, invoicing.
+- Real email account recovery, direct business-to-inventor communications.
+- Public production hardening: HTTPS at edge, CSP nonce audit, penetration testing, rate limits at network edge, secrets rotation, monitoring, log retention, backup/restore drill, migration rollback, privacy and data retention review.
+- Full automated MySQL/browser end-to-end tests and real concurrency/load test; existing Core checks are largely isolated/structural.

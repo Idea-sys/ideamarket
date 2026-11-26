@@ -1,104 +1,79 @@
-# راهنمای اجرای IdeaMarket — نسخه Stabilization v2
+# IdeaMarket — راهنمای نسخه دانشگاهی / Release Candidate
 
-> **وضعیت انتشار:** این نسخه هنوز Production-ready نیست. تا زمانی که وابستگی‌ها نصب، Build و MySQL و تست‌های End-to-End اجرا نشوند، از آن برای کاربران واقعی استفاده نکنید.
+> آخرین بازنگری: ۲۶ نوامبر ۲۰۲۶. این مخزن یک پلتفرم آزمایشی دانشگاهی است، نه سرویس تجاری آماده دریافت پول. برای انتشار عمومی به بازبینی امنیت، حریم خصوصی، زیرساخت، پشتیبان‌گیری و درگاه پرداخت معتبر نیاز است.
 
-## فناوری‌ها و پیش‌نیازها
+## فناوری و معماری
 
-- Windows PowerShell، **Node.js 24.12.0** (محیط هدف کاربر) و **Bun 1.4.4**.
-- MySQL 8 یا نسخه سازگار با آن و دسترسی به ساخت Database و اجرای Migration.
-- اینترنت برای اولین نصب. در محیط تولید این بسته، DNS مخزن npm در دسترس نبود؛ **`bun.lock` جدید هنوز تولید نشده است**.
-- بک‌اند مستقل در TanStack Start/Nitro روی Node.js اجرا می‌شود، بدون Express/NestJS/Yii2/Supabase.
+- React + TypeScript + TanStack Start + Nitro روی Node.js، دیتابیس MySQL 8+.
+- رابط فارسی راست‌به‌چپ با طراحی موجود Lovable؛ داده‌های عملیاتی مهم در MySQL هستند.
+- محیط آزمایش Windows: Bun 1.4.4، Node.js 24.x، WampServer/MySQL؛ برای توسعه به `bun run dev` نیاز است.
+- برنامه و دیتابیس باید از یک پوشه پروژه اجرا شوند. فایل `.env`، تصاویر خصوصی و رمزها را در Git یا فایل‌های تحویلی منتشر نکنید.
 
-## ۱. استخراج و نصب
+## قابلیت‌های قابل ارائه
 
-ZIP را استخراج و در PowerShell به پوشه `ideamarket` بروید. از مسیر همان پوشه اجرا کنید:
+| حوزه | رفتار فعلی |
+|---|---|
+| حساب‌ها | ثبت‌نام Individual / Business، ورود و خروج، پروفایل‌های متناسب با نقش و Session واقعی |
+| ایده‌ها | ارسال توسط Individual، ذخیره تصویر خصوصی، تأیید یا رد توسط Admin، نمایش فقط ایده‌های عمومی |
+| تعاملات | لایک، نظر، ذخیره ایده و علاقه به خرید با کنترل نقش؛ **علاقه به خرید قرارداد یا سفارش نیست** |
+| گزارش تخلف | گزارش ایده/نظر، تصمیم و بازیابی توسط Admin، ثبت Audit Log |
+| اشتراک Business | پلن‌های MySQL، Trial یک‌باره و زمان‌دار، درخواست اشتراک پولی، گزارش تحلیلی مجاز و سقف ذخیره |
+| پرداخت | فقط ثبت **درخواست در انتظار پرداخت**؛ هیچ پرداخت واقعی انجام یا تأیید نمی‌شود |
 
-```powershell
-node --version
-bun --version
-bun install
-```
+## نصب و اجرای محیط آزمایشی
 
-`bun install` باید پس از اتصال اینترنت فایل `bun.lock` را ایجاد کند. **Lockfile تولیدشده را در Git ثبت کنید و سپس** نصب پاک با `bun install --frozen-lockfile` را آزمایش کنید. فعلاً در این ZIP فایل Lockfile معتبر جدید وجود ندارد؛ موفقیت نصب تکرارپذیر هنوز تأیید نشده است.
-
-## ۲. آماده‌سازی MySQL
-
-ترجیحاً در محیط توسعه از MySQL Workbench یا یک ترمینال دارای دسترسی مدیر برای ایجاد دیتابیس استفاده کنید. نمونه SQL صرفاً برای توسعه محلی است؛ به‌جای `CHANGE_ME_STRONG_PASSWORD` رمز امن منحصربه‌فرد بگذارید و آن را در Git یا چت منتشر نکنید.
-
-```sql
-CREATE DATABASE ideamarket CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE DATABASE ideamarket_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE USER 'ideamarket'@'127.0.0.1' IDENTIFIED BY 'CHANGE_ME_STRONG_PASSWORD';
-GRANT ALL PRIVILEGES ON ideamarket.* TO 'ideamarket'@'127.0.0.1';
-GRANT ALL PRIVILEGES ON ideamarket_test.* TO 'ideamarket'@'127.0.0.1';
-```
-
-دسترسی‌ها و رمز بالا نمونه **محیط توسعه** هستند؛ تنظیمات Production باید محدودتر و به‌صورت اختصاصی مدیریت شوند.
-
-## ۳. متغیرهای محیطی
+ابتدا MySQL را روشن کنید و `.env` محلی را با مقادیر اختصاصی تنظیم کنید. از `.env.example` الگو بگیرید. رمزها را داخل دستورهای چت کپی نکنید.
 
 ```powershell
-Copy-Item .env.example .env
-notepad .env
-```
-
-در `.env` مقادیر `DB_HOST`، `DB_PORT`، `DB_USER`، `DB_PASSWORD`، `DB_NAME` و `DB_CONNECTION_LIMIT` را تنظیم کنید. فایل `.env` واقعی در ZIP نیست و نباید Commit شود. متغیرهای دیتابیس را با `VITE_` در مرورگر منتشر نکنید.
-
-## ۴. اول صحت MySQL را در دیتابیس **آزمایشی** بررسی کنید
-
-ابتدا در `.env` مقدار `DB_NAME=ideamarket_test` را وارد کنید. سپس:
-
-```powershell
+cd "C:\Users\acer\Desktop\ideamarket"
+bun install --frozen-lockfile
+$env:DB_NAME = "ideamarket_test"
 bun run db:migrate
-bun run db:migrate
-bun run db:verify-test
-bun run test:core
-```
-
-اجرای دوم Migration باید بدون ایجاد جدول تکراری از روی Hash فایل‌ها عبور کند. ابزار `db:verify-test` تنها اگر نام دیتابیس با `_test` تمام شود یا با `test_` شروع شود، اقدام به نوشتن داده آزمایشی می‌کند. تست، User و Profile و Session موقت می‌سازد، آن را می‌خواند، نشست را باطل می‌کند و با `ROLLBACK` حذف می‌کند؛ سپس نبود رکورد را کنترل می‌کند. این تست را با دیتابیس واقعی اجرا نکنید.
-
-Migration پایه ۱۸ جدول دارد؛ فایل `002_auth_rate_limits.sql` یک جدول امنیتی اضافه می‌کند و ابزار مهاجرت جدول ثبت نسخه‌های `schema_migrations` را نیز می‌سازد. در پایان **۲۰ جدول** مورد انتظار است.
-
-## ۵. محیط توسعه و حساب مدیر
-
-برای دیتابیس اصلی، `DB_NAME=ideamarket` را در `.env` بگذارید و سپس:
-
-```powershell
-bun run db:migrate
-bun run db:provision-admin
 bun run dev
 ```
 
-ساخت مدیر با سؤال درباره ایمیل و رمز پنهان در ترمینال تعاملی انجام می‌شود. رمز باید حداقل ۱۲ کاراکتر باشد. ثبت‌نام عمومی اجازه ایجاد نقش Admin ندارد. پنل `/admin` به نشست معتبر Admin نیاز دارد، اما عملیات داخل پنل هنوز عمدتاً نمایشی هستند.
+`db:migrate` فقط بر روی دیتابیس موردنظر اجرا شود؛ اجرای Migration روی دیتابیس واقعی نیازمند Backup و برنامه بازگشت است. از اجرای کورکورانه Migration شکست‌خورده خودداری کنید.
 
-## ۶. Build و اجرای Production محلی
+## بررسی خودکار پیش از تحویل
 
 ```powershell
-bun run typecheck
-bun run test
+cd "C:\Users\acer\Desktop\ideamarket"
+$env:DB_NAME = "ideamarket_test"
 bun run build
-bun run start
+bun run typecheck
+bun run test:core
+bun run test
+bun run lint
+node --env-file-if-exists=.env scripts/release-preflight.mjs test
+node --env-file-if-exists=.env scripts/audit-readonly.mjs
 ```
 
-دستور آخر از طریق `scripts/start.mjs` خروجی `.output/server/index.mjs` را با Node.js اجرا و **صرف‌نظر از مقدار `NODE_ENV` در فایل توسعه، حالت Production را فعال می‌کند**. نشانی معمول محلی با `PORT=3000` برابر `http://localhost:3000` است، مگر آنکه پیکربندی آن را تغییر داده باشید. تست کنید: `/`، `/login`، `/register`، و نقش‌های مجاز در مسیرهای محافظت‌شده.
-
-> برای آزمایش کوکی `Secure` و ورود در حالت Production روی مرورگر، بهتر است HTTPS محلی یا دامنه آزمایشی HTTPS داشته باشید. در محیط HTTP ممکن است مرورگر کوکی امن را نپذیرد؛ نباید به‌خاطر تست، امنیت Cookie را در Production خاموش کرد.
-
-## ۷. نگهداری محدودسازی تلاش‌های Authentication
-
-برای Login حداکثر ۱۰ و برای Register حداکثر ۴ تلاش به‌ازای ایمیل و بازه ۱۵ دقیقه‌ای اعمال شده است. شمارنده در MySQL ذخیره می‌شود، نه حافظه یک پردازه. برای پاک‌کردن رکوردهای منقضی‌شده می‌توانید به‌صورت دوره‌ای اجرا کنید:
+در PowerShell دوم و با **سرور روشن روی دیتابیس تست**:
 
 ```powershell
-bun run db:prune-auth-limits
+node scripts/release-smoke.mjs http://localhost:3000/
 ```
 
-محدودسازی فعلی صرفاً «به‌ازای ایمیل» است. این نسخه محدودسازی مستقل بر اساس IP، مقابله با تلاش انبوه روی ایمیل‌های متعدد یا حفاظت سمت لبه ندارد؛ چنین حفاظت‌هایی باید پیش از انتشار عمومی بازبینی شوند. تأیید واقعی عملکرد آن به اجرای MySQL نیاز دارد.
+`release-preflight` فقط تنظیمات و وجود خروجی Build را می‌سنجد؛ `release-smoke` فقط درخواست‌های GET بدون کوکی به سرور محلی می‌فرستد؛ `audit-readonly` فقط روی دیتابیس نام‌گذاری‌شده تست و داخل تراکنش خواندنی کار می‌کند. هیچ‌یک جایگزین تست ورود نقش‌ها، تست هم‌زمانی واقعی، ممیزی امنیت یا Backup/Restore عملی نیستند.
 
-## ۸. قابلیت‌های هنوز ناقص
+## اجرای آزمایشی نسخه Build
 
-- Password Recovery نیازمند سرویس ایمیل واقعی است؛ هیچ ایمیلی فرستاده نمی‌شود.
-- صفحه‌های Idea / Explore / Dashboard / Admin هنوز داده‌های نمایشی دارند.
-- پرداخت و اشتراک واقعی و عملیات Marketplace خارج از محدوده این مرحله‌اند.
-- نصب Frozen، TypeScript، Build، Runtime، Migration و Authentication End-to-End هنوز در این محیط **تأیید نشده‌اند**.
+`bun run start` از خروجی `.output` استفاده می‌کند و `NODE_ENV=production` را فعال می‌کند. کوکی‌های امن در HTTP محلی ممکن است رفتار متفاوتی داشته باشند؛ آزمون واقعی Session در محیط HTTPS انجام شود. دستور `release-preflight` تضمین نمی‌کند نسخه Production روی اینترنت ایمن است.
 
-گزارش کامل و جدول پذیرش: `IDEAMARKET_STABILIZATION_REPORT_FA.md`.
+## راه‌های دسترسی و سطح مجوز
+
+- `/`: صفحه اصلی؛ `/ideas`: فهرست ایده‌های تأییدشده؛ `/ideas/:id`: جزئیات مجاز.
+- `/login`, `/register`, `/pricing`: صفحه‌های عمومی.
+- `/dashboard`: حساب Individual، `/business`: Business و `/admin`: Admin.
+- `/checkout`: درخواست پلن برای Business؛ بدون تراکنش بانکی.
+- `GET /api/idea-image/:id`: تصویر بر اساس وضعیت ایده و مجوز نشست؛ تصویر خصوصی در مسیر عمومی فایل ذخیره نمی‌شود.
+
+## محدودیت‌های صریح
+
+1. درگاه پرداخت، تأیید Callback و Reconciliation واقعی هنوز پیاده‌سازی نشده؛ پذیرش پول ممنوع است.
+2. بازیابی رمز با ارسال ایمیل واقعی فعال نیست.
+3. ارتباط مستقیم قراردادی/پیام‌رسانی میان کسب‌وکار و ایده‌پرداز هنوز فعال نیست.
+4. فرایند GDPR/حریم خصوصی، نگهداری قانونی داده‌ها و بررسی OWASP مستقل هنوز تکمیل نشده است.
+5. انتشار عمومی به HTTPS معتبر، مدیریت رمزها، تنظیم Proxy، مانیتورینگ، مدیریت Backup و آزمون بازیابی نیاز دارد.
+
+گزارش مسیر توسعه در `roadmap.md` و چک‌لیست نسخه نهایی در `IDEAMARKET_PHASE7C_RELEASE_CHECKLIST_FA.md` (در بسته مستندات جداگانه) آمده است.
