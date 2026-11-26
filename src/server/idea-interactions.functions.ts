@@ -23,6 +23,7 @@ export type IdeaComment = {
   author: string;
   text: string;
   createdAt: string;
+  canReport: boolean;
 };
 
 export const getIdeaInteractionFn = createServerFn({ method: "GET" })

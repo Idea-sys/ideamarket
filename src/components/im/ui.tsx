@@ -180,8 +180,10 @@ export function FormField({
 
 export function CommentList({
   comments,
+  onReport,
 }: {
-  comments: { id: string; author: string; text: string; date: string }[];
+  comments: { id: string; author: string; text: string; date: string; canReport?: boolean }[];
+  onReport?: ((id: string, author: string) => void) | undefined;
 }) {
   if (!comments.length)
     return (
@@ -198,6 +200,15 @@ export function CommentList({
             <strong>{comment.author}</strong>{" "}
             <span className="im-small im-muted">· {comment.date}</span>
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{comment.text}</p>
+            {onReport && comment.canReport && (
+              <button
+                type="button"
+                className="im-btn im-btn-outline im-btn-sm"
+                onClick={() => onReport(comment.id, comment.author)}
+              >
+                ⚑ گزارش نظر
+              </button>
+            )}
           </div>
         </div>
       ))}

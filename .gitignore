@@ -41,3 +41,6 @@ uploads/
 
 # Private idea images are never served as static public files.
 /var/
+
+# Local editor/test backups (never track them)
+*.bak

@@ -5,6 +5,7 @@ import { getCurrentUserFn } from "@/server/auth.functions";
 import { getAdminIdeasFn, getAdminOverviewFn, moderateIdeaFn } from "@/server/admin.functions";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
 import { EmptyState, ErrorState, StatusBadge } from "@/components/im/ui";
+import { AdminReports } from "@/components/im/AdminReports";
 import { persianIdeaDate } from "@/lib/idea-format";
 import { isValidRejectionReason, type ModerationStatus } from "@/lib/moderation-policy";
 
@@ -287,11 +288,7 @@ function Admin() {
           </div>
 
           <div id="reports" className="im-card">
-            <h2 className="im-card-title">محتوای گزارش‌شده</h2>
-            <EmptyState
-              title="مدیریت گزارش‌ها در مرحله بعد"
-              text="تعداد گزارش‌های باز واقعی است؛ رسیدگی و بستن گزارش‌ها هنوز فعال نشده است."
-            />
+            <AdminReports />
           </div>
           <div id="subs" className="im-card">
             <h2 className="im-card-title">اشتراک‌ها</h2>

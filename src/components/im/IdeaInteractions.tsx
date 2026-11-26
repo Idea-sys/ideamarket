@@ -17,6 +17,8 @@ import {
 } from "@/server/idea-interactions.functions";
 import type { ReactionKind } from "@/lib/interaction-policy";
 import { persianIdeaDate } from "@/lib/idea-format";
+import { ReportDialog } from "@/components/im/ReportDialog";
+import type { ReportTarget } from "@/lib/report-policy";
 
 export function IdeaInteractions({ idea }: { idea: IdeaSummary }) {
   const client = useQueryClient();
@@ -25,6 +27,11 @@ export function IdeaInteractions({ idea }: { idea: IdeaSummary }) {
   const [busy, setBusy] = useState<ReactionKind | null>(null);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState("");
+  const [reportItem, setReportItem] = useState<{
+    target: ReportTarget;
+    id: string;
+    title: string;
+  } | null>(null);
 
   const social = useQuery({
     queryKey: ["idea-interaction", idea.id],
@@ -120,6 +127,16 @@ export function IdeaInteractions({ idea }: { idea: IdeaSummary }) {
           onToggle={() => void change("interest", !state?.interested)}
         />
       </div>
+      {state?.canReact && (
+        <button
+          type="button"
+          className="im-btn im-btn-outline im-btn-sm"
+          style={{ marginTop: ".75rem" }}
+          onClick={() => setReportItem({ target: "idea", id: idea.id, title: idea.title })}
+        >
+          ⚑ گزارش تخلف ایده
+        </button>
+      )}
       {!state?.signedIn && !social.isPending && (
         <p className="im-small im-muted" style={{ marginTop: ".75rem" }}>
           برای پسندیدن، ذخیره، ثبت علاقه و ارسال نظر <Link to="/login">وارد حساب شوید</Link>.
@@ -161,7 +178,13 @@ export function IdeaInteractions({ idea }: { idea: IdeaSummary }) {
               author: item.author,
               text: item.text,
               date: persianIdeaDate(item.createdAt),
+              canReport: item.canReport,
             }))}
+            onReport={
+              state?.canComment
+                ? (id, author) => setReportItem({ target: "comment", id, title: `نظر ${author}` })
+                : undefined
+            }
           />
         )}
         {!!comments.data && comments.data.totalPages > 1 && (
@@ -196,6 +219,13 @@ export function IdeaInteractions({ idea }: { idea: IdeaSummary }) {
           )}
         </div>
       </section>
+      {reportItem && (
+        <ReportDialog
+          key={`${reportItem.target}:${reportItem.id}`}
+          item={reportItem}
+          onClose={() => setReportItem(null)}
+        />
+      )}
     </>
   );
 }

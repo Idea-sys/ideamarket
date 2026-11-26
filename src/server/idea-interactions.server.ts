@@ -31,6 +31,7 @@ interface CountRow extends RowDataPacket {
 }
 interface CommentRow extends RowDataPacket {
   id: string;
+  user_id: string;
   author: string;
   body: string;
   created_at: Date | string;
@@ -123,6 +124,7 @@ export async function writeIdeaReaction(
 }
 
 export async function readIdeaComments(ideaId: string, page: number) {
+  const viewer = await loadSessionUser();
   // The approval check is mandatory even for anonymous reads.
   await requireApprovedIdea(ideaId, "0", true);
   const [counts] = await getPool().execute<CountRow[]>(
@@ -133,7 +135,7 @@ export async function readIdeaComments(ideaId: string, page: number) {
   );
   const total = Number(counts[0]?.total ?? 0);
   const [rows] = await getPool().execute<CommentRow[]>(
-    `SELECT c.id, c.body, c.created_at,
+    `SELECT c.id, c.user_id, c.body, c.created_at,
        COALESCE(ip.display_name, bp.business_name, 'کاربر ایده‌مارکت') AS author
        FROM comments AS c
        JOIN users AS u ON u.id = c.user_id AND u.status = 'active'
@@ -150,6 +152,7 @@ export async function readIdeaComments(ideaId: string, page: number) {
       author: row.author,
       text: row.body,
       createdAt: Number.isFinite(date.getTime()) ? date.toISOString() : "",
+      canReport: canComment(viewer?.role ?? null) && String(row.user_id) !== viewer?.id,
     };
   });
   return { items, total, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
