@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PageShell } from "@/components/im/Layout";
@@ -37,7 +37,8 @@ function Explore() {
   const { categories, initialIdeas } = Route.useLoaderData();
   const { cat } = Route.useSearch();
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState<number | null>(cat ?? null);
+  const navigate = useNavigate();
+  const category = cat ?? null;
   const [sort, setSort] = useState<"popular" | "newest">("newest");
   const [page, setPage] = useState(1);
   const filter = { search: q, categoryId: category ? String(category) : null, sort, page };
@@ -90,8 +91,8 @@ function Explore() {
               items={categories}
               value={category}
               onChange={(value) => {
-                setCategory(value);
                 setPage(1);
+                void navigate({ to: "/ideas", search: value === null ? {} : { cat: value } });
               }}
             />
           </div>

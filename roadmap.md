@@ -1,37 +1,27 @@
-# IdeaMarket | current development roadmap
+# IdeaMarket — status and release checklist (2026-11-26)
 
-## Phase 0 — Source audit and backup
-- [x] Compare handover brief against the actual source archive.
-- [x] Preserve the original `ideamarket-source.zip` unchanged.
-- [x] Create a separate working copy, inspect `.env` key names without republishing values.
-- [x] Document missing persistence, public Admin route, Lovable runtime dependency.
+The source archive is a reconstruction, not the live Windows repository. Confirm status against commits and run tests before release.
 
-## Phase 1 — Node.js runtime migration (implementation complete; verification pending)
-- [x] Replace Lovable-specific Vite config with official TanStack Start + Nitro node-server target.
-- [x] Remove unused Supabase runtime middleware and dependencies.
-- [x] Add a production Node start command and `.env.example`.
-- [ ] Install dependencies in a network-enabled environment.
-- [ ] Verify production Build + real HTTP serving on Node.
+## Functional phases
 
-## Phase 2 — MySQL foundation (implementation complete; integration pending)
-- [x] Define first 18 tables with FKs and uniqueness constraints.
-- [x] Implement versioned SQL migrator and server-side connection pool.
-- [ ] Execute SQL migration on a real MySQL 8+ database and check read/write operations.
-- [ ] Add MySQL integration tests and backup/restore process.
+- [x] Phase 1: Real individual and business profile identity, authenticated sessions.
+- [x] Phase 2: Real idea submissions, bounded image uploads, private media, categories and public approved ideas.
+- [x] Phase 3: Admin moderation, rejection reasons, transaction audit, image access.
+- [x] Phase 4: Likes, comments, saved ideas, purchase interest with role checks.
+- [x] Phase 5: Reports, content moderation/restoration and admin audit.
+- [x] Phase 6: Database subscription plans, one-time free trial, paid subscription *requests*, server-side premium checks, admin queue and business analytics.
 
-## Phase 3 — Identity and permissions (partially implemented)
-- [x] Password hashing, random opaque sessions, server-side session lookup.
-- [x] Initial individual/business registration, login and logout server functions.
-- [x] Role-based route guards and admin provisioning CLI.
-- [ ] Verify end-to-end sessions with live MySQL and browsers.
-- [ ] Implement rate limiting, password recovery, email verification and account management.
-- [ ] Add authorization checks to every real server endpoint for private user data.
+Above checkmarks mean the user reported passing browser/manual MySQL tests for those phases. They do **not** imply independent production security certification.
 
-## Phases 4–9 — Not complete
-- [ ] Real MySQL marketplace, image upload, interactions and moderation.
-- [ ] Live individual/business dashboards.
-- [ ] Full private admin actions and audit trails.
-- [ ] Subscription logic; verified real payment only once provider/currency agreed.
-- [ ] Hardening, integration tests, deployment and backups.
+## Final quality / release
 
-Test evidence and limitations are recorded in `DEVELOPMENT_REPORT_FA.md`.
+- [ ] Phase 7 quality pass: remove outdated/dummy claims, accessible navigation and pagination, mobile usability; Windows Build/Typecheck/lint and browser regression pending.
+- [ ] Full regression: roles, login/logout, private images, approved/rejected/hidden content, reports and subscriptions using `ideamarket_test`.
+- [ ] Real production deployment: HTTPS, trusted origin, secrets, security headers, backups/restore drill, scheduled auth-rate-limit cleanup, access logs and monitoring.
+- [ ] Decide and implement **real** email verification/password recovery. Currently disabled (no email is sent).
+- [ ] Agree and implement a verified payment provider + currency, callback verification, reconciliation/refunds and accounting **before accepting money**. A paid request does not grant access.
+- [ ] Decide and implement direct business-inquiry workflows if that feature is to be advertised. It is not yet live.
+- [ ] A full accessibility audit (keyboard, focus traps in modal dialogs, screen reader, contrast, mobile devices).
+- [ ] Production database migration/rollback plan and data retention policy for reports and audit logs.
+
+Core implementation: TypeScript + TanStack Start + React + MySQL (no separate backend). Keep the Lovable visual identity and Persian RTL layout.

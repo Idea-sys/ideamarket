@@ -1,13 +1,13 @@
 // Reusable IdeaMarket UI pieces; classes come from styles.css (im-*).
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { categories, categoryName, type Idea } from "@/data/sample";
 import type { IdeaSummary, IdeaCategory } from "@/server/ideas.functions";
 import { persianIdeaDate } from "@/lib/idea-format";
+import { paginationPages } from "@/lib/pagination";
 
-export function IdeaCard({ idea }: { idea: Idea | IdeaSummary }) {
-  const category = "category_name" in idea ? idea.category_name : categoryName(idea.category_id);
-  const created = "category_name" in idea ? persianIdeaDate(idea.created_at) : idea.created_at;
+export function IdeaCard({ idea }: { idea: IdeaSummary }) {
+  const category = idea.category_name;
+  const created = persianIdeaDate(idea.created_at);
   return (
     <article className="im-idea-card">
       {idea.image_path ? (
@@ -69,17 +69,18 @@ export function SearchBar({
 export function CategoryFilter({
   value,
   onChange,
-  items = categories,
+  items,
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
-  items?: readonly (Pick<IdeaCategory, "name" | "icon"> & { id: string | number })[];
+  items: readonly (Pick<IdeaCategory, "name" | "icon"> & { id: string | number })[];
 }) {
   return (
     <div className="im-chips" role="group" aria-label="فیلتر دسته‌بندی">
       <button
         type="button"
         className={`im-chip${value === null ? " active" : ""}`}
+        aria-pressed={value === null}
         onClick={() => onChange(null)}
       >
         همه
@@ -89,6 +90,7 @@ export function CategoryFilter({
           type="button"
           key={c.id}
           className={`im-chip${value === Number(c.id) ? " active" : ""}`}
+          aria-pressed={value === Number(c.id)}
           onClick={() => onChange(Number(c.id))}
         >
           {c.icon} {c.name}
@@ -274,52 +276,49 @@ export function Pagination({
   total: number;
   onChange: (p: number) => void;
 }) {
+  const items = paginationPages(page, total);
+  if (items.length <= 1) return null;
   return (
     <nav aria-label="صفحه‌بندی">
       <ul className="im-pagination">
-        <li className={page === 1 ? "disabled" : ""}>
-          {page === 1 ? (
-            <span>›</span>
-          ) : (
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                onChange(page - 1);
-              }}
-            >
-              ›
-            </a>
-          )}
+        <li>
+          <button
+            type="button"
+            aria-label="صفحه قبل"
+            disabled={page <= 1}
+            onClick={() => onChange(page - 1)}
+          >
+            ›
+          </button>
         </li>
-        {Array.from({ length: total }, (_, i) => i + 1).map((p) => (
-          <li key={p} className={p === page ? "active" : ""}>
-            <a
-              href="#"
-              aria-current={p === page ? "page" : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                onChange(p);
-              }}
-            >
-              {p.toLocaleString("fa-IR")}
-            </a>
-          </li>
-        ))}
-        <li className={page === total ? "disabled" : ""}>
-          {page === total ? (
-            <span>‹</span>
+        {items.map((item, index) =>
+          item === "ellipsis" ? (
+            <li key={`ellipsis-${index}`}>
+              <span aria-hidden="true">…</span>
+            </li>
           ) : (
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                onChange(page + 1);
-              }}
-            >
-              ‹
-            </a>
-          )}
+            <li key={item} className={item === page ? "active" : ""}>
+              <button
+                type="button"
+                aria-label={`صفحه ${item.toLocaleString("fa-IR")}`}
+                aria-current={item === page ? "page" : undefined}
+                disabled={item === page}
+                onClick={() => onChange(item)}
+              >
+                {item.toLocaleString("fa-IR")}
+              </button>
+            </li>
+          ),
+        )}
+        <li>
+          <button
+            type="button"
+            aria-label="صفحه بعد"
+            disabled={page >= total}
+            onClick={() => onChange(page + 1)}
+          >
+            ‹
+          </button>
         </li>
       </ul>
     </nav>

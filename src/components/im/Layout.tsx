@@ -27,7 +27,7 @@ export function MainNav() {
           className="im-btn im-btn-ghost im-nav-toggle"
           aria-expanded={open}
           aria-controls="main-menu"
-          onClick={() => setOpen(!open)}
+          onClick={() => setOpen((current) => !current)}
         >
           ☰ <span className="sr-only">منو</span>
         </button>
@@ -37,8 +37,9 @@ export function MainNav() {
               {navItems.map((n) => (
                 <li key={n.to}>
                   <Link
+                    onClick={() => setOpen(false)}
                     to={n.to}
-                    activeProps={{ className: "active" }}
+                    activeProps={{ className: "active", "aria-current": "page" as const }}
                     activeOptions={{ exact: true }}
                   >
                     {n.label}
@@ -63,6 +64,7 @@ export function MainNav() {
                   {user.displayName}
                 </span>
                 <Link
+                  onClick={() => setOpen(false)}
                   to={
                     user.role === "admin"
                       ? "/admin"
@@ -94,10 +96,18 @@ export function MainNav() {
               </span>
             ) : (
               <>
-                <Link to="/login" className="im-btn im-btn-outline im-btn-sm">
+                <Link
+                  to="/login"
+                  onClick={() => setOpen(false)}
+                  className="im-btn im-btn-outline im-btn-sm"
+                >
                   ورود
                 </Link>
-                <Link to="/register" className="im-btn im-btn-primary im-btn-sm">
+                <Link
+                  to="/register"
+                  onClick={() => setOpen(false)}
+                  className="im-btn im-btn-primary im-btn-sm"
+                >
                   ثبت‌نام
                 </Link>
               </>
@@ -145,11 +155,11 @@ export function Footer() {
           </ul>
         </div>
         <div>
-          <h4>ارتباط با ما</h4>
-          <ul>
-            <li>info@ideamarket.ir</li>
-            <li>تهران، ایران</li>
-          </ul>
+          <h4>درباره این نسخه</h4>
+          <p className="im-small">
+            این سامانه در مرحله آزمایشی دانشگاهی است؛ پرداخت آنلاین و ارتباط مستقیم با صاحب ایده
+            هنوز فعال نیست.
+          </p>
         </div>
       </div>
       <div className="im-container im-footer-bottom">© ۱۴۰۵ ایده‌مارکت — پروژه دانشگاهی</div>
@@ -160,11 +170,11 @@ export function Footer() {
 export function PageShell({ children }: { children: ReactNode }) {
   return (
     <>
-      <div className="im-proto-note" role="note">
-        بخش ایده‌ها و آمار هنوز نمایشی است؛ اطلاعات پروفایل کاربران به حساب واقعی متصل است.
-      </div>
+      <a href="#main-content" className="im-skip-link">
+        پرش به محتوای اصلی
+      </a>
       <MainNav />
-      <main>{children}</main>
+      <main id="main-content">{children}</main>
       <Footer />
     </>
   );
