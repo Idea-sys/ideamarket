@@ -15,7 +15,9 @@ Above checkmarks mean the user reported passing browser/manual MySQL tests for t
 
 ## Final quality / release
 
-- [ ] Phase 7 quality pass: remove outdated/dummy claims, accessible navigation and pagination, mobile usability; Windows Build/Typecheck/lint and browser regression pending.
+- [x] Phase 7A browser quality pass: user reported 8/8 manual browser checks passed (Windows automated output not supplied in this conversation).
+- [ ] Phase 7B integration/security: patch prepared; requires Windows Build/Typecheck/lint, MySQL read-only audit and browser regression before sign-off.
+- [ ] Phase 7C release candidate: full cross-role regression, accessibility/UX acceptance and deployment runbook sign-off.
 - [ ] Full regression: roles, login/logout, private images, approved/rejected/hidden content, reports and subscriptions using `ideamarket_test`.
 - [ ] Real production deployment: HTTPS, trusted origin, secrets, security headers, backups/restore drill, scheduled auth-rate-limit cleanup, access logs and monitoring.
 - [ ] Decide and implement **real** email verification/password recovery. Currently disabled (no email is sent).

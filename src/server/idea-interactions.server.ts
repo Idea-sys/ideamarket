@@ -101,6 +101,29 @@ export async function readIdeaInteraction(ideaId: string): Promise<IdeaInteracti
   };
 }
 
+/** Lock only the idea row while adding an interaction.
+ * This serializes social writes with Admin's hide/moderation transaction;
+ * the active owner is checked without locking unrelated user accounts.
+ */
+async function lockApprovedIdeaForWrite(
+  connection: PoolConnection,
+  ideaId: string,
+  actorId: string,
+  allowOwner: boolean,
+) {
+  const [rows] = await connection.execute<IdeaAccessRow[]>(
+    `SELECT i.id, i.user_id FROM ideas AS i
+       JOIN users AS owner ON owner.id = i.user_id AND owner.status = 'active'
+      WHERE i.id = ? AND i.status = 'approved' LIMIT 1 FOR SHARE OF i`,
+    [ideaId],
+  );
+  const idea = rows[0];
+  if (!idea) throw new Error("این ایده برای تعامل در دسترس نیست.");
+  if (!allowOwner && String(idea.user_id) === actorId) {
+    throw new Error("برای ایده خودتان نمی‌توانید این اقدام را ثبت کنید.");
+  }
+}
+
 export async function writeIdeaReaction(
   ideaId: string,
   kind: ReactionKind,
@@ -117,15 +140,7 @@ export async function writeIdeaReaction(
         [user.id],
       );
       if (account.length !== 1) throw new Error("حساب کسب‌وکار فعال نیست.");
-      const [ideas] = await connection.execute<IdeaAccessRow[]>(
-        `SELECT i.id, i.user_id FROM ideas AS i JOIN users AS owner
-          ON owner.id = i.user_id AND owner.status = 'active'
-          WHERE i.id = ? AND i.status = 'approved' LIMIT 1`,
-        [ideaId],
-      );
-      if (!ideas[0] || String(ideas[0].user_id) === user.id) {
-        throw new Error("این ایده برای ذخیره در دسترس نیست.");
-      }
+      await lockApprovedIdeaForWrite(connection, ideaId, user.id, false);
       const [existing] = await connection.execute<RowDataPacket[]>(
         "SELECT idea_id FROM saved_ideas WHERE user_id = ? AND idea_id = ? LIMIT 1",
         [user.id, ideaId],
@@ -133,8 +148,13 @@ export async function writeIdeaReaction(
       if (!existing.length) {
         const { businessSaveLimitFor } = await import("./subscriptions.server");
         const limit = await businessSaveLimitFor(user.id);
+        // Match the owner-scoped dashboard: hidden/rejected ideas and disabled
+        // owners must not silently consume the business's usable save quota.
         const [counts] = await connection.execute<CountRow[]>(
-          "SELECT COUNT(*) AS total FROM saved_ideas WHERE user_id = ?",
+          `SELECT COUNT(*) AS total FROM saved_ideas AS saved
+             JOIN ideas AS i ON i.id = saved.idea_id AND i.status = 'approved'
+             JOIN users AS owner ON owner.id = i.user_id AND owner.status = 'active'
+            WHERE saved.user_id = ?`,
           [user.id],
         );
         if (Number(counts[0]?.total ?? 0) >= limit) {
@@ -156,19 +176,31 @@ export async function writeIdeaReaction(
     }
     return;
   }
-  await requireApprovedIdea(ideaId, user.id, false);
-  // Table names are from a fixed allowlist, never from user-controlled SQL text.
-  const table = reactionTables[kind];
-  if (active) {
-    await getPool().execute<ResultSetHeader>(
-      `INSERT IGNORE INTO ${table} (idea_id, user_id) VALUES (?, ?)`,
-      [ideaId, user.id],
-    );
-  } else {
-    await getPool().execute<ResultSetHeader>(
-      `DELETE FROM ${table} WHERE idea_id = ? AND user_id = ?`,
-      [ideaId, user.id],
-    );
+  // All reactions hold an idea-row shared lock through the SQL write so a
+  // concurrent Admin hide cannot commit between visibility check and insert.
+  const connection = await getPool().getConnection();
+  try {
+    await connection.beginTransaction();
+    await lockApprovedIdeaForWrite(connection, ideaId, user.id, false);
+    // Table names are from a fixed allowlist, never from user-controlled SQL text.
+    const table = reactionTables[kind];
+    if (active) {
+      await connection.execute<ResultSetHeader>(
+        `INSERT IGNORE INTO ${table} (idea_id, user_id) VALUES (?, ?)`,
+        [ideaId, user.id],
+      );
+    } else {
+      await connection.execute<ResultSetHeader>(
+        `DELETE FROM ${table} WHERE idea_id = ? AND user_id = ?`,
+        [ideaId, user.id],
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
   }
 }
 
@@ -233,13 +265,9 @@ export async function writeIdeaComment(ideaId: string, rawBody: string): Promise
   try {
     await connection.beginTransaction();
     await checkCommentLimit(connection, user.id);
-    // Require an approved idea and active author inside the write transaction.
-    const [ideas] = await connection.execute<IdeaAccessRow[]>(
-      `SELECT i.id FROM ideas AS i JOIN users AS u ON u.id = i.user_id AND u.status = 'active'
-       WHERE i.id = ? AND i.status = 'approved' LIMIT 1`,
-      [ideaId],
-    );
-    if (!ideas.length) throw new Error("این ایده برای نظر دادن در دسترس نیست.");
+    // Ensure Admin cannot hide the idea between this check and the comment insert.
+    // Commenting on one's own approved idea is allowed.
+    await lockApprovedIdeaForWrite(connection, ideaId, user.id, true);
     await connection.execute<ResultSetHeader>(
       "INSERT INTO comments (idea_id, user_id, body, status, created_at, updated_at) VALUES (?, ?, ?, 'visible', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
       [ideaId, user.id, body],
