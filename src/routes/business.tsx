@@ -1,18 +1,34 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { getCurrentUserFn, updateProfileNameFn, type SessionUser } from "@/server/auth.functions";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
 import { persianMembershipDate } from "@/lib/profile-format";
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
-import { CategoryFilter, EmptyState, FormField, IdeaCard, SearchBar } from "@/components/im/ui";
-import { categoryName, ideas } from "@/data/sample";
+import {
+  CategoryFilter,
+  EmptyState,
+  ErrorState,
+  FormField,
+  IdeaCard,
+  Pagination,
+  SearchBar,
+} from "@/components/im/ui";
+import { getIdeaCategoriesFn, getPublicIdeasFn, getSavedIdeasFn } from "@/server/ideas.functions";
 
 export const Route = createFileRoute("/business")({
   beforeLoad: async () => {
     const user = await getCurrentUserFn();
     if (user?.role !== "business") throw redirect({ to: "/login" });
     return { currentUser: user };
+  },
+  loader: async () => {
+    const [categories, initialIdeas, saved] = await Promise.all([
+      getIdeaCategoriesFn(),
+      getPublicIdeasFn({ data: { search: "", categoryId: null, sort: "popular", page: 1 } }),
+      getSavedIdeasFn(),
+    ]);
+    return { categories, initialIdeas, saved };
   },
   head: () => ({
     meta: [
@@ -35,6 +51,7 @@ const sidebar = [
 
 function BusinessDashboard() {
   const { currentUser } = Route.useRouteContext();
+  const { categories, initialIdeas, saved: initialSaved } = Route.useLoaderData();
   const queryClient = useQueryClient();
   const [companyName, setCompanyName] = useState(currentUser.displayName);
   const [nameDraft, setNameDraft] = useState(currentUser.displayName);
@@ -43,14 +60,27 @@ function BusinessDashboard() {
   const [saveSuccess, setSaveSuccess] = useState("");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<number | null>(null);
-  const list = useMemo(
-    () =>
-      ideas
-        .filter((i) => (!cat || i.category_id === cat) && (!q || i.title.includes(q)))
-        .sort((a, b) => b.interests - a.interests),
-    [q, cat],
-  );
-  const max = Math.max(...ideas.map((i) => i.interests));
+  const [page, setPage] = useState(1);
+  const list = useQuery({
+    queryKey: ["business-approved-ideas", q, cat, page],
+    queryFn: () =>
+      getPublicIdeasFn({
+        data: {
+          search: q,
+          categoryId: cat ? String(cat) : null,
+          sort: "popular",
+          page,
+        },
+      }),
+    initialData: !q && !cat && page === 1 ? initialIdeas : undefined,
+  });
+  const savedIdeas = useQuery({
+    queryKey: ["saved-ideas"],
+    queryFn: getSavedIdeasFn,
+    initialData: initialSaved,
+  });
+  const visibleIdeas = list.data?.items ?? [];
+  const max = Math.max(1, ...visibleIdeas.map((idea) => idea.interests));
 
   async function saveBusinessName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -84,16 +114,17 @@ function BusinessDashboard() {
             <span dir="ltr">{currentUser.email}</span>
           </p>
           <div className="im-alert im-alert-warning" role="note">
-            اطلاعات کشف ایده و اشتراک در این صفحه هنوز نمایشی هستند؛ نام و ایمیل حساب واقعی است.
+            کشف ایده‌ها و ذخیره‌شده‌ها از دیتابیس واقعی نمایش داده می‌شوند؛ اشتراک در مرحله بعد
+            تکمیل می‌شود.
           </div>
           <div id="overview" className="im-grid im-grid-4">
             <div className="im-card">
-              <p className="im-muted im-small">ایده‌های جدید این هفته</p>
-              <p className="im-stat">—</p>
+              <p className="im-muted im-small">ایده‌های منتشرشده</p>
+              <p className="im-stat">{list.data?.total.toLocaleString("fa-IR") ?? "—"}</p>
             </div>
             <div className="im-card">
-              <p className="im-muted im-small">ایده‌های ذخیره‌شده</p>
-              <p className="im-stat">—</p>
+              <p className="im-muted im-small">ایده‌های ذخیره‌شده (تا ۱۰۰ مورد)</p>
+              <p className="im-stat">{savedIdeas.data?.length.toLocaleString("fa-IR") ?? "—"}</p>
             </div>
             <div className="im-card">
               <p className="im-muted im-small">میانگین علاقه خرید</p>
@@ -110,12 +141,27 @@ function BusinessDashboard() {
           <div id="discover" className="im-card">
             <h2 className="im-card-title">شاخص علاقه مخاطبان</h2>
             <div style={{ marginBottom: "1rem" }}>
-              <SearchBar value={q} onChange={setQ} />
+              <SearchBar
+                value={q}
+                onChange={(value) => {
+                  setQ(value);
+                  setPage(1);
+                }}
+              />
             </div>
             <div style={{ marginBottom: "1rem" }}>
-              <CategoryFilter value={cat} onChange={setCat} />
+              <CategoryFilter
+                value={cat}
+                items={categories}
+                onChange={(value) => {
+                  setCat(value);
+                  setPage(1);
+                }}
+              />
             </div>
-            {list.length ? (
+            {list.isError ? (
+              <ErrorState text="دریافت ایده‌ها ناموفق بود." onRetry={() => void list.refetch()} />
+            ) : visibleIdeas.length ? (
               <div className="im-table-wrap">
                 <table className="im-table">
                   <thead>
@@ -129,10 +175,10 @@ function BusinessDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {list.map((i) => (
+                    {visibleIdeas.map((i) => (
                       <tr key={i.id}>
                         <td>{i.title}</td>
-                        <td>{categoryName(i.category_id)}</td>
+                        <td>{i.category_name}</td>
                         <td>{i.likes}</td>
                         <td>{i.interests}</td>
                         <td>
@@ -166,13 +212,25 @@ function BusinessDashboard() {
             )}
           </div>
 
+          {list.data && list.data.totalPages > 1 && (
+            <Pagination page={page} total={list.data.totalPages} onChange={setPage} />
+          )}
           <div id="saved">
-            <h2 className="im-card-title">ایده‌های ذخیره‌شده</h2>
-            <div className="im-grid im-grid-3">
-              {ideas.slice(0, 3).map((i) => (
-                <IdeaCard key={i.id} idea={i} />
-              ))}
-            </div>
+            <h2 className="im-card-title">ایده‌های ذخیره‌شده (حداکثر ۱۰۰ مورد اخیر)</h2>
+            {savedIdeas.isError ? (
+              <ErrorState
+                text="دریافت ایده‌های ذخیره‌شده ناموفق بود."
+                onRetry={() => void savedIdeas.refetch()}
+              />
+            ) : savedIdeas.data?.length ? (
+              <div className="im-grid im-grid-3">
+                {savedIdeas.data.map((idea) => (
+                  <IdeaCard key={idea.id} idea={idea} />
+                ))}
+              </div>
+            ) : (
+              <div className="im-card im-muted">هنوز ایده‌ای ذخیره نکرده‌اید.</div>
+            )}
           </div>
 
           <div id="plan" className="im-card">

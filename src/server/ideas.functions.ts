@@ -82,7 +82,9 @@ const ideaSelect = `SELECT i.id, i.user_id, i.category_id, i.title, i.descriptio
     COALESCE(ip.display_name, bp.business_name, 'کاربر ایده‌مارکت') AS author,
     (SELECT MIN(im.id) FROM idea_images AS im WHERE im.idea_id = i.id) AS image_id,
     (SELECT COUNT(*) FROM idea_likes AS il WHERE il.idea_id = i.id) AS likes,
-    (SELECT COUNT(*) FROM comments AS cm WHERE cm.idea_id = i.id AND cm.status = 'visible') AS comments,
+    (SELECT COUNT(*) FROM comments AS cm
+       JOIN users AS cu ON cu.id = cm.user_id AND cu.status = 'active'
+       WHERE cm.idea_id = i.id AND cm.status = 'visible') AS comments,
     (SELECT COUNT(*) FROM purchase_intents AS pi WHERE pi.idea_id = i.id) AS interests
   FROM ideas AS i
   JOIN categories AS c ON c.id = i.category_id
@@ -115,6 +117,25 @@ export const getMyIdeasFn = createServerFn({ method: "GET" }).handler(
     if (!user || user.role !== "individual") throw new Error("دسترسی به ایده‌های حساب مجاز نیست.");
     const [rows] = await getPool().execute<IdeaRow[]>(
       `${ideaSelect} WHERE i.user_id = ? ORDER BY i.created_at DESC, i.id DESC LIMIT 100`,
+      [user.id],
+    );
+    return rows.map(toIdea);
+  },
+);
+
+// Saved ideas are always scoped to the session user, and no longer-public ideas are excluded.
+export const getSavedIdeasFn = createServerFn({ method: "GET" }).handler(
+  async (): Promise<IdeaSummary[]> => {
+    const { loadSessionUser } = await import("./auth-session.server");
+    const user = await loadSessionUser();
+    if (!user || (user.role !== "individual" && user.role !== "business")) {
+      throw new Error("برای مشاهده ایده‌های ذخیره‌شده وارد حساب شوید.");
+    }
+    const [rows] = await getPool().execute<IdeaRow[]>(
+      `${ideaSelect}
+      JOIN saved_ideas AS saved ON saved.idea_id = i.id AND saved.user_id = ?
+      WHERE i.status = 'approved' AND u.status = 'active'
+      ORDER BY saved.created_at DESC, i.id DESC LIMIT 100`,
       [user.id],
     );
     return rows.map(toIdea);

@@ -1,7 +1,6 @@
-// Reusable IdeaMarket UI pieces. Each maps to a Yii2 partial
-// (e.g. views/idea/_card.php). Classes come from styles.css (im-*).
+// Reusable IdeaMarket UI pieces; classes come from styles.css (im-*).
 import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { categories, categoryName, type Idea } from "@/data/sample";
 import type { IdeaSummary, IdeaCategory } from "@/server/ideas.functions";
 import { persianIdeaDate } from "@/lib/idea-format";
@@ -99,32 +98,53 @@ export function CategoryFilter({
   );
 }
 
-/** Visual toggle only. Real like must POST to Yii2 (idea/like) with CSRF. */
-export function LikeButton({ count }: { count: number }) {
-  const [on, setOn] = useState(false);
+/** Controlled reaction controls. Server state is authoritative; never mutate counts locally. */
+export function LikeButton({
+  count,
+  active,
+  disabled,
+  onToggle,
+}: {
+  count: number;
+  active: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
   return (
     <button
       type="button"
       className="im-btn im-btn-outline"
-      aria-pressed={on}
-      onClick={() => setOn(!on)}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onToggle}
     >
-      ❤ پسندیدم <span>{count + (on ? 1 : 0)}</span>
+      ❤ {active ? "پسندیده‌اید" : "پسندیدن"} <span>{count.toLocaleString("fa-IR")}</span>
     </button>
   );
 }
 
-/** Visual toggle only. Real interest must POST to Yii2 (idea/interest). */
-export function InterestButton({ count }: { count: number }) {
-  const [on, setOn] = useState(false);
+/** A purchase intent is a non-binding expression of interest, not a payment. */
+export function InterestButton({
+  count,
+  active,
+  disabled,
+  onToggle,
+}: {
+  count: number;
+  active: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
   return (
     <button
       type="button"
       className="im-btn im-btn-accent"
-      aria-pressed={on}
-      onClick={() => setOn(!on)}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onToggle}
     >
-      🛒 {on ? "علاقه ثبت شد (نمایشی)" : "می‌خواهم بخرم"} <span>{count + (on ? 1 : 0)}</span>
+      🛒 {active ? "علاقه ثبت شده" : "اعلام علاقه به خرید"}{" "}
+      <span>{count.toLocaleString("fa-IR")}</span>
     </button>
   );
 }
@@ -161,7 +181,7 @@ export function FormField({
 export function CommentList({
   comments,
 }: {
-  comments: { id: number; author: string; text: string; date: string }[];
+  comments: { id: string; author: string; text: string; date: string }[];
 }) {
   if (!comments.length)
     return (
@@ -169,15 +189,15 @@ export function CommentList({
     );
   return (
     <div>
-      {comments.map((c) => (
-        <div className="im-comment" key={c.id}>
+      {comments.map((comment) => (
+        <div className="im-comment" key={comment.id}>
           <div className="im-avatar" aria-hidden="true">
-            {c.author[0]}
+            {comment.author.slice(0, 1)}
           </div>
           <div>
-            <strong>{c.author}</strong> <span className="im-small im-muted">· {c.date}</span>
-            {/* In Yii2 always output with Html::encode($comment->text) */}
-            <p>{c.text}</p>
+            <strong>{comment.author}</strong>{" "}
+            <span className="im-small im-muted">· {comment.date}</span>
+            <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{comment.text}</p>
           </div>
         </div>
       ))}
@@ -185,19 +205,34 @@ export function CommentList({
   );
 }
 
-export function CommentForm({ onAdd }: { onAdd: (text: string) => void }) {
+export function CommentForm({
+  onAdd,
+  disabled = false,
+}: {
+  onAdd: (text: string) => Promise<boolean>;
+  disabled?: boolean;
+}) {
   const [text, setText] = useState("");
   const [err, setErr] = useState<string>();
+  const [sending, setSending] = useState(false);
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending || disabled) return;
+    const body = text.trim();
+    if (body.length < 3 || body.length > 2000) {
+      setErr("متن نظر باید بین ۳ تا ۲۰۰۰ کاراکتر باشد.");
+      return;
+    }
+    setSending(true);
+    setErr(undefined);
+    try {
+      if (await onAdd(body)) setText("");
+    } finally {
+      setSending(false);
+    }
+  }
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (text.trim().length < 3) return setErr("متن نظر باید حداقل ۳ کاراکتر باشد.");
-        onAdd(text.trim());
-        setText("");
-        setErr(undefined);
-      }}
-    >
+    <form onSubmit={(event) => void send(event)}>
       <FormField id="comment-text" label="نظر شما" error={err}>
         <textarea
           id="comment-text"
@@ -205,11 +240,15 @@ export function CommentForm({ onAdd }: { onAdd: (text: string) => void }) {
           className="im-textarea"
           style={{ minHeight: 90 }}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(event) => setText(event.target.value)}
+          minLength={3}
+          maxLength={2000}
+          disabled={disabled || sending}
+          required
         />
       </FormField>
-      <button className="im-btn im-btn-primary" type="submit">
-        ارسال نظر
+      <button className="im-btn im-btn-primary" type="submit" disabled={disabled || sending}>
+        {sending ? "در حال ارسال..." : "ارسال نظر"}
       </button>
     </form>
   );

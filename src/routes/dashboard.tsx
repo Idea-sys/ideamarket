@@ -1,12 +1,12 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { getCurrentUserFn, updateProfileNameFn, type SessionUser } from "@/server/auth.functions";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
 import { persianMembershipDate, profileInitial } from "@/lib/profile-format";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
-import { FormField, StatusBadge } from "@/components/im/ui";
-import { getMyIdeasFn } from "@/server/ideas.functions";
+import { FormField, IdeaCard, StatusBadge } from "@/components/im/ui";
+import { getMyIdeasFn, getSavedIdeasFn } from "@/server/ideas.functions";
 
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: async () => {
@@ -14,7 +14,10 @@ export const Route = createFileRoute("/dashboard")({
     if (user?.role !== "individual") throw redirect({ to: "/login" });
     return { currentUser: user };
   },
-  loader: () => getMyIdeasFn(),
+  loader: async () => {
+    const [myIdeas, savedIdeas] = await Promise.all([getMyIdeasFn(), getSavedIdeasFn()]);
+    return { myIdeas, savedIdeas };
+  },
   head: () => ({
     meta: [
       { title: "داشبورد ایده‌پرداز | ایده‌مارکت" },
@@ -35,7 +38,12 @@ const sidebar = [
 
 function UserDashboard() {
   const { currentUser } = Route.useRouteContext();
-  const myIdeas = Route.useLoaderData();
+  const { myIdeas, savedIdeas: initialSaved } = Route.useLoaderData();
+  const savedIdeas = useQuery({
+    queryKey: ["saved-ideas"],
+    queryFn: getSavedIdeasFn,
+    initialData: initialSaved,
+  });
   const approved = myIdeas.filter((idea) => idea.status === "approved");
   const likes = myIdeas.reduce((count, idea) => count + idea.likes, 0);
   const interests = myIdeas.reduce((count, idea) => count + idea.interests, 0);
@@ -186,7 +194,19 @@ function UserDashboard() {
           </div>
           <div id="saved">
             <h2 className="im-card-title">ایده‌های ذخیره‌شده</h2>
-            <div className="im-card im-muted">نمایش ایده‌های ذخیره‌شده در فاز بعد فعال می‌شود.</div>
+            {savedIdeas.isError ? (
+              <p className="im-error" role="alert">
+                دریافت ایده‌های ذخیره‌شده ناموفق بود.
+              </p>
+            ) : savedIdeas.data?.length ? (
+              <div className="im-grid im-grid-3">
+                {savedIdeas.data.map((idea) => (
+                  <IdeaCard key={idea.id} idea={idea} />
+                ))}
+              </div>
+            ) : (
+              <div className="im-card im-muted">هنوز ایده‌ای ذخیره نکرده‌اید.</div>
+            )}
           </div>
           <div id="activity" className="im-card">
             <h2 className="im-card-title">فعالیت‌های اخیر</h2>

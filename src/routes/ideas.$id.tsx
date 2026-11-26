@@ -1,6 +1,7 @@
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { PageShell } from "@/components/im/Layout";
 import { IdeaCard, StatusBadge } from "@/components/im/ui";
+import { IdeaInteractions } from "@/components/im/IdeaInteractions";
 import { getIdeaDetailFn, getPublicIdeasFn } from "@/server/ideas.functions";
 import { persianIdeaDate } from "@/lib/idea-format";
 
@@ -80,14 +81,6 @@ function IdeaView() {
               </h1>
               <p className="im-small im-muted">ثبت شده در {persianIdeaDate(idea.created_at)}</p>
               <p style={{ marginBlock: "1rem", whiteSpace: "pre-wrap" }}>{idea.description}</p>
-              <div className="im-idea-stats">
-                <span>❤ {idea.likes} پسند</span>
-                <span>💬 {idea.comments} نظر</span>
-                <span>🛒 {idea.interests} علاقه به خرید</span>
-              </div>
-              <p className="im-small im-muted" style={{ marginTop: ".75rem" }}>
-                ثبت لایک، نظر و علاقه خرید در مرحله بعد فعال می‌شود.
-              </p>
               <div
                 className="im-card"
                 style={{
@@ -106,10 +99,15 @@ function IdeaView() {
               </div>
             </div>
           </div>
-          <div className="im-card" style={{ marginTop: "2rem" }}>
-            <h2 className="im-card-title">نظرات ({idea.comments})</h2>
-            <p className="im-muted im-small">نمایش و ارسال نظر در فاز تعاملات فعال می‌شود.</p>
-          </div>
+          {idea.status === "approved" ? (
+            <div style={{ marginTop: "1.5rem" }}>
+              <IdeaInteractions idea={idea} />
+            </div>
+          ) : (
+            <p className="im-small im-muted" style={{ marginTop: "1.5rem" }}>
+              تعاملات پس از تأیید و انتشار عمومی فعال می‌شوند.
+            </p>
+          )}
           {related.length > 0 && (
             <>
               <h2 className="im-section-title" style={{ marginTop: "3rem" }}>
