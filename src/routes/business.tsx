@@ -15,6 +15,13 @@ import {
   SearchBar,
 } from "@/components/im/ui";
 import { getIdeaCategoriesFn, getPublicIdeasFn, getSavedIdeasFn } from "@/server/ideas.functions";
+import {
+  cancelMyPendingSubscriptionFn,
+  getBusinessInsightsFn,
+  getMySubscriptionFn,
+} from "@/server/subscriptions.functions";
+import { persianIdeaDate } from "@/lib/idea-format";
+import { statusText } from "@/lib/subscription-policy";
 
 export const Route = createFileRoute("/business")({
   beforeLoad: async () => {
@@ -23,12 +30,13 @@ export const Route = createFileRoute("/business")({
     return { currentUser: user };
   },
   loader: async () => {
-    const [categories, initialIdeas, saved] = await Promise.all([
+    const [categories, initialIdeas, saved, subscription] = await Promise.all([
       getIdeaCategoriesFn(),
       getPublicIdeasFn({ data: { search: "", categoryId: null, sort: "popular", page: 1 } }),
       getSavedIdeasFn(),
+      getMySubscriptionFn(),
     ]);
-    return { categories, initialIdeas, saved };
+    return { categories, initialIdeas, saved, subscription };
   },
   head: () => ({
     meta: [
@@ -45,13 +53,19 @@ const sidebar = [
   { label: "نمای کلی", href: "#overview", active: true },
   { label: "کشف ایده", href: "#discover" },
   { label: "ذخیره‌شده‌ها", href: "#saved" },
+  { label: "آمار حرفه‌ای", href: "#analytics" },
   { label: "اشتراک", href: "#plan" },
   { label: "تنظیمات", href: "#settings" },
 ];
 
 function BusinessDashboard() {
   const { currentUser } = Route.useRouteContext();
-  const { categories, initialIdeas, saved: initialSaved } = Route.useLoaderData();
+  const {
+    categories,
+    initialIdeas,
+    saved: initialSaved,
+    subscription: initialSubscription,
+  } = Route.useLoaderData();
   const queryClient = useQueryClient();
   const [companyName, setCompanyName] = useState(currentUser.displayName);
   const [nameDraft, setNameDraft] = useState(currentUser.displayName);
@@ -79,8 +93,44 @@ function BusinessDashboard() {
     queryFn: getSavedIdeasFn,
     initialData: initialSaved,
   });
+  const subscription = useQuery({
+    queryKey: ["business-subscription"],
+    queryFn: getMySubscriptionFn,
+    initialData: initialSubscription,
+  });
+  const insights = useQuery({
+    queryKey: ["business-insights"],
+    queryFn: getBusinessInsightsFn,
+    enabled: Boolean(subscription.data?.premium),
+  });
+  const [cancelling, setCancelling] = useState(false);
+  const [planError, setPlanError] = useState("");
+  const [planSuccess, setPlanSuccess] = useState("");
   const visibleIdeas = list.data?.items ?? [];
   const max = Math.max(1, ...visibleIdeas.map((idea) => idea.interests));
+  const meanInterests = visibleIdeas.length
+    ? (visibleIdeas.reduce((sum, idea) => sum + idea.interests, 0) / visibleIdeas.length).toFixed(1)
+    : "—";
+
+  async function cancelPending() {
+    if (!subscription.data?.pending || cancelling) return;
+    setCancelling(true);
+    setPlanError("");
+    setPlanSuccess("");
+    try {
+      const next = await cancelMyPendingSubscriptionFn({
+        data: { id: subscription.data.pending.id },
+      });
+      queryClient.setQueryData(["business-subscription"], next);
+      setPlanSuccess("درخواست اشتراک با موفقیت لغو شد.");
+      await queryClient.invalidateQueries({ queryKey: ["business-subscription"] });
+    } catch {
+      setPlanError("لغو درخواست انجام نشد. وضعیت اشتراک را تازه کنید.");
+      await subscription.refetch();
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function saveBusinessName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,8 +164,8 @@ function BusinessDashboard() {
             <span dir="ltr">{currentUser.email}</span>
           </p>
           <div className="im-alert im-alert-warning" role="note">
-            کشف ایده‌ها و ذخیره‌شده‌ها از دیتابیس واقعی نمایش داده می‌شوند؛ اشتراک در مرحله بعد
-            تکمیل می‌شود.
+            درخواست پلن‌های پولی فعلاً بدون پرداخت ثبت می‌شود و دسترسی پولی ایجاد نمی‌کند. دوره
+            آزمایشی رایگان قابل فعال‌سازی است.
           </div>
           <div id="overview" className="im-grid im-grid-4">
             <div className="im-card">
@@ -123,17 +173,19 @@ function BusinessDashboard() {
               <p className="im-stat">{list.data?.total.toLocaleString("fa-IR") ?? "—"}</p>
             </div>
             <div className="im-card">
-              <p className="im-muted im-small">ایده‌های ذخیره‌شده (تا ۱۰۰ مورد)</p>
+              <p className="im-muted im-small">
+                ایده‌های ذخیره‌شده (سقف طرح: {subscription.data?.saveLimit ?? 10})
+              </p>
               <p className="im-stat">{savedIdeas.data?.length.toLocaleString("fa-IR") ?? "—"}</p>
             </div>
             <div className="im-card">
-              <p className="im-muted im-small">میانگین علاقه خرید</p>
-              <p className="im-stat">—</p>
+              <p className="im-muted im-small">میانگین علاقه خرید در صفحه فعلی</p>
+              <p className="im-stat">{meanInterests}</p>
             </div>
             <div className="im-card">
               <p className="im-muted im-small">طرح فعلی</p>
               <p className="im-stat" style={{ fontSize: "1.2rem" }}>
-                نامشخص
+                {subscription.data?.active?.title ?? "رایگان"}
               </p>
             </div>
           </div>
@@ -233,16 +285,143 @@ function BusinessDashboard() {
             )}
           </div>
 
+          <div id="analytics" className="im-card">
+            <h2 className="im-card-title">آمار حرفه‌ای (۳۰ روز گذشته)</h2>
+            {!subscription.data?.premium ? (
+              <div>
+                <p className="im-muted">
+                  این گزارش اضافه فقط در دوره آزمایشی یا اشتراک حرفه‌ای فعال نمایش داده می‌شود.
+                </p>
+                <Link
+                  to="/checkout"
+                  search={{ plan: "trial-pro" }}
+                  className="im-btn im-btn-outline im-btn-sm"
+                >
+                  بررسی دوره آزمایشی
+                </Link>
+              </div>
+            ) : insights.isError ? (
+              <ErrorState
+                text="دریافت گزارش حرفه‌ای ناموفق بود."
+                onRetry={() => void insights.refetch()}
+              />
+            ) : insights.isPending ? (
+              <p role="status" className="im-muted">
+                در حال دریافت آمار...
+              </p>
+            ) : insights.data?.length ? (
+              <div className="im-table-wrap">
+                <table className="im-table">
+                  <thead>
+                    <tr>
+                      <th>ایده</th>
+                      <th>لایک</th>
+                      <th>نظر</th>
+                      <th>علاقه به خرید</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {insights.data.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.title}</td>
+                        <td>{item.likes}</td>
+                        <td>{item.comments}</td>
+                        <td>{item.interests}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="im-muted">در ۳۰ روز گذشته ایده عمومی برای تحلیل وجود ندارد.</p>
+            )}
+          </div>
           <div id="plan" className="im-card">
-            <h2 className="im-card-title">اشتراک</h2>
-            <p>وضعیت اشتراک هنوز به اطلاعات واقعی حساب متصل نشده است.</p>
-            <Link
-              to="/pricing"
-              className="im-btn im-btn-primary im-btn-sm"
-              style={{ marginTop: ".75rem" }}
-            >
-              ارتقای اشتراک
-            </Link>
+            <h2 className="im-card-title">وضعیت اشتراک واقعی</h2>
+            {subscription.isError && (
+              <ErrorState
+                text="دریافت اشتراک انجام نشد."
+                onRetry={() => void subscription.refetch()}
+              />
+            )}
+            {subscription.data?.active ? (
+              <p>
+                طرح فعال: <strong>{subscription.data.active.title}</strong> · پایان:{" "}
+                {subscription.data.active.expiresAt
+                  ? persianIdeaDate(subscription.data.active.expiresAt)
+                  : "نامشخص"}
+              </p>
+            ) : (
+              <p>
+                طرح پیش‌فرض: <strong>رایگان</strong> (۱۰ ایده ذخیره‌شده)
+              </p>
+            )}
+            {subscription.data?.pending && (
+              <div className="im-alert im-alert-warning" style={{ marginTop: ".75rem" }}>
+                <p>
+                  درخواست باز: {subscription.data.pending.title} ·{" "}
+                  {statusText(subscription.data.pending.effectiveStatus)}
+                </p>
+                <p className="im-small">بدون پرداخت و بدون فعال‌سازی اشتراک پولی</p>
+                <button
+                  className="im-btn im-btn-outline im-btn-sm"
+                  disabled={cancelling}
+                  onClick={() => void cancelPending()}
+                >
+                  {cancelling ? "در حال لغو..." : "لغو درخواست در انتظار"}
+                </button>
+              </div>
+            )}
+            {!subscription.data?.usedTrial && subscription.data?.canStartTrial && (
+              <p className="im-small">یک دوره آزمایشی رایگان حرفه‌ای برای این حساب در دسترس است.</p>
+            )}
+            {planError && (
+              <p className="im-error" role="alert">
+                {planError}
+              </p>
+            )}
+            {planSuccess && (
+              <p className="im-alert" role="status">
+                {planSuccess}
+              </p>
+            )}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: ".5rem", marginTop: ".75rem" }}>
+              <Link to="/pricing" className="im-btn im-btn-primary im-btn-sm">
+                مشاهده طرح‌ها
+              </Link>
+              {subscription.data?.canStartTrial && (
+                <Link
+                  to="/checkout"
+                  search={{ plan: "trial-pro" }}
+                  className="im-btn im-btn-outline im-btn-sm"
+                >
+                  شروع دوره آزمایشی
+                </Link>
+              )}
+            </div>
+            {!!subscription.data?.history.length && (
+              <div className="im-table-wrap" style={{ marginTop: "1rem" }}>
+                <h3 className="im-card-title">تاریخچه اشتراک</h3>
+                <table className="im-table">
+                  <thead>
+                    <tr>
+                      <th>طرح</th>
+                      <th>وضعیت</th>
+                      <th>تاریخ ثبت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {subscription.data.history.map((entry) => (
+                      <tr key={entry.id}>
+                        <td>{entry.title}</td>
+                        <td>{statusText(entry.effectiveStatus)}</td>
+                        <td>{persianIdeaDate(entry.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           <form id="settings" className="im-card" onSubmit={saveBusinessName}>

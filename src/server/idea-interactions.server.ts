@@ -107,6 +107,55 @@ export async function writeIdeaReaction(
   active: boolean,
 ): Promise<void> {
   const user = await requireSocialUser();
+  // Business save caps are a server-side entitlement, protected against concurrent inserts.
+  if (kind === "save" && active && user.role === "business") {
+    const connection = await getPool().getConnection();
+    try {
+      await connection.beginTransaction();
+      const [account] = await connection.execute<RowDataPacket[]>(
+        "SELECT id FROM users WHERE id = ? AND role = 'business' AND status = 'active' FOR UPDATE",
+        [user.id],
+      );
+      if (account.length !== 1) throw new Error("حساب کسب‌وکار فعال نیست.");
+      const [ideas] = await connection.execute<IdeaAccessRow[]>(
+        `SELECT i.id, i.user_id FROM ideas AS i JOIN users AS owner
+          ON owner.id = i.user_id AND owner.status = 'active'
+          WHERE i.id = ? AND i.status = 'approved' LIMIT 1`,
+        [ideaId],
+      );
+      if (!ideas[0] || String(ideas[0].user_id) === user.id) {
+        throw new Error("این ایده برای ذخیره در دسترس نیست.");
+      }
+      const [existing] = await connection.execute<RowDataPacket[]>(
+        "SELECT idea_id FROM saved_ideas WHERE user_id = ? AND idea_id = ? LIMIT 1",
+        [user.id, ideaId],
+      );
+      if (!existing.length) {
+        const { businessSaveLimitFor } = await import("./subscriptions.server");
+        const limit = await businessSaveLimitFor(user.id);
+        const [counts] = await connection.execute<CountRow[]>(
+          "SELECT COUNT(*) AS total FROM saved_ideas WHERE user_id = ?",
+          [user.id],
+        );
+        if (Number(counts[0]?.total ?? 0) >= limit) {
+          throw new Error(
+            `سقف ذخیره این طرح ${limit} ایده است. برای افزایش ظرفیت اشتراک را ارتقا دهید.`,
+          );
+        }
+        await connection.execute<ResultSetHeader>(
+          "INSERT IGNORE INTO saved_ideas (idea_id, user_id) VALUES (?, ?)",
+          [ideaId, user.id],
+        );
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    return;
+  }
   await requireApprovedIdea(ideaId, user.id, false);
   // Table names are from a fixed allowlist, never from user-controlled SQL text.
   const table = reactionTables[kind];

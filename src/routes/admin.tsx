@@ -6,6 +6,7 @@ import { getAdminIdeasFn, getAdminOverviewFn, moderateIdeaFn } from "@/server/ad
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
 import { EmptyState, ErrorState, StatusBadge } from "@/components/im/ui";
 import { AdminReports } from "@/components/im/AdminReports";
+import { AdminSubscriptions } from "@/components/im/AdminSubscriptions";
 import { persianIdeaDate } from "@/lib/idea-format";
 import { isValidRejectionReason, type ModerationStatus } from "@/lib/moderation-policy";
 
@@ -292,10 +293,7 @@ function Admin() {
           </div>
           <div id="subs" className="im-card">
             <h2 className="im-card-title">اشتراک‌ها</h2>
-            <EmptyState
-              title="مدیریت اشتراک در فاز درآمدی"
-              text="اطلاعات اشتراک نمایشی حذف شده است و عملیات اشتراک هنوز در این بخش فعال نیست."
-            />
+            <AdminSubscriptions />
           </div>
         </div>
       </div>
