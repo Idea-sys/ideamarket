@@ -99,7 +99,8 @@ describe("phase 4 social interactions (isolated / structural, not MySQL E2E)", (
     const dashboard = read("src/routes/dashboard.tsx");
     const business = read("src/routes/business.tsx");
     assert.match(dashboard, /getSavedIdeasFn\(\)/);
-    assert.match(business, /getSavedIdeasFn\(\)/);
+    assert.doesNotMatch(business, /getSavedIdeasFn\(\)/);
+    assert.match(business, /getBusinessIdeaDirectoryFn/);
     assert.doesNotMatch(business, /@\/data\/sample/);
   });
 });

@@ -5,8 +5,8 @@ import { getCurrentUserFn } from "@/server/auth.functions";
 import { getAdminIdeasFn, getAdminOverviewFn, moderateIdeaFn } from "@/server/admin.functions";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
 import { EmptyState, ErrorState, StatusBadge } from "@/components/im/ui";
+import { AdminIntroductions } from "@/components/im/AdminIntroductions";
 import { AdminReports } from "@/components/im/AdminReports";
-import { AdminSubscriptions } from "@/components/im/AdminSubscriptions";
 import { persianIdeaDate } from "@/lib/idea-format";
 import { isValidRejectionReason, type ModerationStatus } from "@/lib/moderation-policy";
 
@@ -36,7 +36,7 @@ const sidebar = [
   { label: "نمای کلی", href: "#overview", active: true },
   { label: "بررسی ایده‌ها", href: "#moderation" },
   { label: "گزارش‌ها", href: "#reports" },
-  { label: "اشتراک‌ها", href: "#subs" },
+  { label: "معرفی‌ها", href: "#introductions" },
 ];
 
 type StatusFilter = "all" | ModerationStatus;
@@ -291,10 +291,7 @@ function Admin() {
           <div id="reports" className="im-card">
             <AdminReports />
           </div>
-          <div id="subs" className="im-card">
-            <h2 className="im-card-title">اشتراک‌ها</h2>
-            <AdminSubscriptions />
-          </div>
+          <AdminIntroductions />
         </div>
       </div>
 
@@ -333,7 +330,7 @@ function Admin() {
             )}
             {confirmation.decision === "approved" && (
               <p className="im-muted im-small">
-                پس از تأیید، ایده و تصویر آن برای همه بازدیدکنندگان قابل مشاهده خواهد بود.
+                پس از تأیید، ایده برای کاربران ثبت‌نام‌شده بر اساس نقش آن‌ها قابل مشاهده است.
               </p>
             )}
             {actionError && (

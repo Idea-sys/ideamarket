@@ -1,9 +1,20 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { getCurrentUserFn, updateProfileNameFn, type SessionUser } from "@/server/auth.functions";
+import {
+  getCurrentUserFn,
+  updateProfileNameFn,
+  updateProfileEmailFn,
+  type SessionUser,
+} from "@/server/auth.functions";
 import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
-import { persianMembershipDate, profileInitial } from "@/lib/profile-format";
+import { persianMembershipDate } from "@/lib/profile-format";
+import { persianIdeaDate } from "@/lib/idea-format";
+import { ProfileAvatar } from "@/components/im/ProfileAvatar";
+import { ContactPreferences } from "@/components/im/ContactPreferences";
+import { IntroductionInbox } from "@/components/im/IntroductionInbox";
+import { getMyContactSettingsFn, getReceivedIntroductionsFn } from "@/server/referrals.functions";
+import { getMyRecentActivityFn } from "@/server/profile-extras.functions";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
 import { FormField, IdeaCard, StatusBadge } from "@/components/im/ui";
 import { getMyIdeasFn, getSavedIdeasFn } from "@/server/ideas.functions";
@@ -15,8 +26,14 @@ export const Route = createFileRoute("/dashboard")({
     return { currentUser: user };
   },
   loader: async () => {
-    const [myIdeas, savedIdeas] = await Promise.all([getMyIdeasFn(), getSavedIdeasFn()]);
-    return { myIdeas, savedIdeas };
+    const [myIdeas, savedIdeas, activity, contacts, introductions] = await Promise.all([
+      getMyIdeasFn(),
+      getSavedIdeasFn(),
+      getMyRecentActivityFn(),
+      getMyContactSettingsFn(),
+      getReceivedIntroductionsFn(),
+    ]);
+    return { myIdeas, savedIdeas, activity, contacts, introductions };
   },
   head: () => ({
     meta: [
@@ -34,11 +51,24 @@ const sidebar = [
   { label: "ایده‌های من", href: "#my-ideas" },
   { label: "ذخیره‌شده‌ها", href: "#saved" },
   { label: "فعالیت‌ها", href: "#activity" },
+  { label: "درخواست‌های معرفی", href: "#introductions" },
+  { label: "راه‌های ارتباطی", href: "#contacts" },
 ];
 
 function UserDashboard() {
   const { currentUser } = Route.useRouteContext();
-  const { myIdeas, savedIdeas: initialSaved } = Route.useLoaderData();
+  const {
+    myIdeas,
+    savedIdeas: initialSaved,
+    activity: initialActivity,
+    contacts,
+    introductions,
+  } = Route.useLoaderData();
+  const activity = useQuery({
+    queryKey: ["my-recent-activity"],
+    queryFn: getMyRecentActivityFn,
+    initialData: initialActivity,
+  });
   const savedIdeas = useQuery({
     queryKey: ["saved-ideas"],
     queryFn: getSavedIdeasFn,
@@ -52,33 +82,58 @@ function UserDashboard() {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [draftEmail, setDraftEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [emailOverride, setEmailOverride] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
   const displayName = editedName ?? currentUser.displayName;
+  const visibleEmail = emailOverride ?? currentUser.email;
 
   function beginEditing() {
     setDraftName(displayName);
+    setDraftEmail(visibleEmail);
+    setCurrentPassword("");
     setSaveError("");
     setSaveSuccess("");
     setEditing(true);
   }
 
-  async function saveName(event: FormEvent<HTMLFormElement>) {
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
     setSaveError("");
+    setSaveSuccess("");
     try {
-      const result = await updateProfileNameFn({ data: { displayName: draftName } });
-      setEditedName(result.displayName);
-      queryClient.setQueryData<SessionUser | null>(CURRENT_USER_QUERY_KEY, (previous) =>
-        previous ? { ...previous, displayName: result.displayName } : previous,
-      );
+      if (draftEmail.trim().toLowerCase() !== visibleEmail.toLowerCase()) {
+        if (!currentPassword) throw new Error("برای تغییر ایمیل رمز فعلی را وارد کنید.");
+        const changed = await updateProfileEmailFn({
+          data: { email: draftEmail, currentPassword },
+        });
+        setEmailOverride(changed.email);
+        queryClient.setQueryData<SessionUser | null>(CURRENT_USER_QUERY_KEY, (current) =>
+          current ? { ...current, email: changed.email } : current,
+        );
+      }
+      if (draftName.trim() !== displayName) {
+        const changed = await updateProfileNameFn({ data: { displayName: draftName } });
+        setEditedName(changed.displayName);
+        queryClient.setQueryData<SessionUser | null>(CURRENT_USER_QUERY_KEY, (current) =>
+          current ? { ...current, displayName: changed.displayName } : current,
+        );
+      }
       setEditing(false);
-      setSaveSuccess("نام پروفایل با موفقیت ذخیره شد.");
-      await queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
-    } catch {
-      setSaveError("ذخیره نام انجام نشد؛ نام را بررسی کنید و دوباره تلاش کنید.");
+      setCurrentPassword("");
+      setSaveSuccess(
+        "تغییرات پروفایل ذخیره شد. در صورت تغییر ایمیل، وضعیت تأیید ایمیل دوباره تنظیم می‌شود.",
+      );
+      await Promise.allSettled([
+        queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["my-recent-activity"] }),
+      ]);
+    } catch (issue) {
+      setSaveError(issue instanceof Error ? issue.message : "ویرایش پروفایل انجام نشد.");
     } finally {
       setSaving(false);
     }
@@ -94,20 +149,17 @@ function UserDashboard() {
             className="im-card"
             style={{ display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap" }}
           >
-            <div
-              className="im-avatar"
-              style={{ width: 64, height: 64, fontSize: "1.5rem" }}
-              aria-label={`حرف اول نام ${displayName}`}
-            >
-              {profileInitial(displayName, currentUser.email)}
-            </div>
+            <ProfileAvatar
+              user={{ ...currentUser, email: visibleEmail }}
+              displayName={displayName}
+            />
             <div style={{ flex: 1 }}>
               <h1 className="im-card-title" style={{ margin: 0 }}>
                 {displayName}
               </h1>
               <p className="im-small im-muted">
                 ایده‌پرداز · عضو از {persianMembershipDate(currentUser.createdAt)} ·{" "}
-                <span dir="ltr">{currentUser.email}</span>
+                <span dir="ltr">{visibleEmail}</span>
               </p>
               {saveSuccess && (
                 <p className="im-small" role="status">
@@ -210,7 +262,40 @@ function UserDashboard() {
           </div>
           <div id="activity" className="im-card">
             <h2 className="im-card-title">فعالیت‌های اخیر</h2>
-            <p className="im-muted im-small">تاریخچه فعالیت‌های واقعی هنوز متصل نشده است.</p>
+            {activity.isError ? (
+              <p className="im-error" role="alert">
+                دریافت فعالیت‌ها انجام نشد.
+              </p>
+            ) : activity.data?.length ? (
+              <ul className="im-activity-list">
+                {activity.data.map((event, index) => (
+                  <li key={`${event.kind}-${event.ideaId}-${event.createdAt}-${index}`}>
+                    <span>
+                      {(
+                        {
+                          idea: "ثبت ایده",
+                          like: "پسندیدن ایده",
+                          comment: "ثبت نظر",
+                          saved: "ذخیره ایده",
+                          interest: "اعلام علاقه",
+                          report: "گزارش تخلف",
+                        } as Record<string, string>
+                      )[event.kind] ?? "فعالیت"}
+                    </span>
+                    <strong>{event.title}</strong>
+                    <time className="im-small im-muted" dateTime={event.createdAt}>
+                      {persianIdeaDate(event.createdAt)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="im-muted im-small">هنوز فعالیتی در این حساب ثبت نشده است.</p>
+            )}
+          </div>
+          <IntroductionInbox initial={introductions} />
+          <div id="contacts">
+            <ContactPreferences initial={contacts} />
           </div>
         </div>
       </div>
@@ -231,7 +316,7 @@ function UserDashboard() {
               if (event.key === "Escape" && !saving) setEditing(false);
             }}
           >
-            <form onSubmit={saveName}>
+            <form onSubmit={saveProfile}>
               <h2 id="profile-edit-title" className="im-card-title">
                 ویرایش پروفایل
               </h2>
@@ -249,16 +334,36 @@ function UserDashboard() {
                   disabled={saving}
                 />
               </FormField>
-              <FormField id="profile-email" label="ایمیل (غیرقابل ویرایش)">
+              <FormField id="profile-email" label="ایمیل حساب">
                 <input
                   id="profile-email"
                   className="im-input"
-                  value={currentUser.email}
+                  value={draftEmail}
                   dir="ltr"
                   type="email"
-                  readOnly
+                  autoComplete="email"
+                  maxLength={254}
+                  required
+                  disabled={saving}
+                  onChange={(event) => setDraftEmail(event.target.value)}
                 />
               </FormField>
+              {draftEmail.trim().toLowerCase() !== visibleEmail.toLowerCase() && (
+                <FormField id="profile-password" label="رمز عبور فعلی برای تغییر ایمیل">
+                  <input
+                    id="profile-password"
+                    className="im-input"
+                    type="password"
+                    autoComplete="current-password"
+                    minLength={1}
+                    maxLength={256}
+                    required
+                    disabled={saving}
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                  />
+                </FormField>
+              )}
               {saveError && (
                 <p className="im-error" role="alert">
                   {saveError}

@@ -1,11 +1,20 @@
-import { createFileRoute, notFound, Link } from "@tanstack/react-router";
+import { createFileRoute, notFound, Link, redirect } from "@tanstack/react-router";
 import { PageShell } from "@/components/im/Layout";
 import { IdeaCard, StatusBadge } from "@/components/im/ui";
 import { IdeaInteractions } from "@/components/im/IdeaInteractions";
-import { getIdeaDetailFn, getPublicIdeasFn } from "@/server/ideas.functions";
+import {
+  getIdeaDetailFn,
+  getPublicIdeasFn,
+  getIdeaCatalogAccessFn,
+} from "@/server/ideas.functions";
 import { persianIdeaDate } from "@/lib/idea-format";
 
 export const Route = createFileRoute("/ideas/$id")({
+  beforeLoad: async () => {
+    const access = await getIdeaCatalogAccessFn();
+    if (!access.allowed)
+      throw redirect({ to: access.role === "business" ? "/business" : "/login" });
+  },
   loader: async ({ params }) => {
     if (!/^[1-9][0-9]{0,19}$/.test(params.id)) throw notFound();
     const idea = await getIdeaDetailFn({ data: { id: params.id } });

@@ -110,11 +110,34 @@ export const getIdeaCategoriesFn = createServerFn({ method: "GET" }).handler(
   },
 );
 
+export const getIdeaCatalogAccessFn = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadSessionUser } = await import("./auth-session.server");
+  const { mayViewIdeaCatalog } = await import("./business-access.server");
+  const user = await loadSessionUser();
+  return { allowed: await mayViewIdeaCatalog(user), role: user?.role ?? "guest" };
+});
+
+export const getHomeUserCountsFn = createServerFn({ method: "GET" }).handler(async () => {
+  const [rows] = await getPool().execute<
+    (RowDataPacket & { role: string; total: number | string })[]
+  >(
+    "SELECT role, COUNT(*) AS total FROM users WHERE role IN ('individual', 'business') GROUP BY role",
+  );
+  return {
+    ideators: Number(rows.find((item) => item.role === "individual")?.total ?? 0),
+    businesses: Number(rows.find((item) => item.role === "business")?.total ?? 0),
+  };
+});
+
 export const getMyIdeasFn = createServerFn({ method: "GET" }).handler(
   async (): Promise<IdeaSummary[]> => {
     const { loadSessionUser } = await import("./auth-session.server");
     const user = await loadSessionUser();
-    if (!user || user.role !== "individual") throw new Error("دسترسی به ایده‌های حساب مجاز نیست.");
+    if (!user || user.role === "admin") throw new Error("دسترسی به ایده‌های حساب مجاز نیست.");
+    if (user.role === "business") {
+      const { requireIdeaCatalogAccess } = await import("./business-access.server");
+      await requireIdeaCatalogAccess(user);
+    }
     const [rows] = await getPool().execute<IdeaRow[]>(
       `${ideaSelect} WHERE i.user_id = ? ORDER BY i.created_at DESC, i.id DESC LIMIT 100`,
       [user.id],
@@ -131,6 +154,8 @@ export const getSavedIdeasFn = createServerFn({ method: "GET" }).handler(
     if (!user || (user.role !== "individual" && user.role !== "business")) {
       throw new Error("برای مشاهده ایده‌های ذخیره‌شده وارد حساب شوید.");
     }
+    const { mayViewIdeaCatalog } = await import("./business-access.server");
+    if (!(await mayViewIdeaCatalog(user))) return [];
     const [rows] = await getPool().execute<IdeaRow[]>(
       `${ideaSelect}
       JOIN saved_ideas AS saved ON saved.idea_id = i.id AND saved.user_id = ?
@@ -155,6 +180,9 @@ const PAGE_SIZE = 6;
 export const getPublicIdeasFn = createServerFn({ method: "GET" })
   .validator(searchSchema)
   .handler(async ({ data }) => {
+    const { mayViewIdeaCatalog } = await import("./business-access.server");
+    if (!(await mayViewIdeaCatalog()))
+      return { items: [] as IdeaSummary[], total: 0, totalPages: 1 };
     const where = ["i.status = 'approved'", "u.status = 'active'"];
     const args: Array<string | number> = [];
     if (data.categoryId) {
@@ -191,6 +219,8 @@ export const getIdeaDetailFn = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<IdeaSummary | null> => {
     const { loadSessionUser } = await import("./auth-session.server");
     const user = await loadSessionUser();
+    const { mayViewIdeaCatalog } = await import("./business-access.server");
+    if (!(await mayViewIdeaCatalog(user))) return null;
     const [rows] = await getPool().execute<IdeaRow[]>(
       `${ideaSelect} WHERE i.id = ? AND (i.status = 'approved' OR i.user_id = ?) LIMIT 1`,
       [data.id, user?.id ?? "0"],

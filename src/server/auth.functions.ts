@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getCookie, setCookie, deleteCookie } from "@tanstack/react-start/server";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { z } from "zod";
+import { normalizePhone, validPhone } from "@/lib/contact-policy";
 import { getPool } from "./db.server";
 import { checkAuthRateLimit } from "./rate-limit.server";
 import {
@@ -37,6 +38,9 @@ export interface SessionUser {
   role: UserRow["role"];
   displayName: string;
   createdAt: string | null;
+  avatarUrl: string | null;
+  phone: string | null;
+  contactPreference: "none" | "email" | "phone" | "both";
 }
 
 function setLoginCookie(token: string, remembered: boolean): void {
@@ -113,6 +117,7 @@ export const registerUserFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
       email: z.string().max(254),
+      phone: z.string().trim().refine(validPhone, "شماره تماس معتبر وارد کنید."),
       password: z.string().min(8).max(256),
       name: z.string().trim().min(2).max(120),
       role: z.enum(["individual", "business"]),
@@ -128,8 +133,8 @@ export const registerUserFn = createServerFn({ method: "POST" })
     try {
       await connection.beginTransaction();
       const [result] = await connection.execute<ResultSetHeader>(
-        "INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)",
-        [email, passwordHash, role],
+        "INSERT INTO users (email, password_hash, role, phone) VALUES (?, ?, ?, ?)",
+        [email, passwordHash, role, normalizePhone(data.phone)],
       );
       id = String(result.insertId);
       if (role === "individual") {
@@ -197,3 +202,55 @@ export const logoutUserFn = createServerFn({ method: "POST" }).handler(async () 
   }
   return { ok: true };
 });
+
+/** Change login email only after verifying the current password. Other sessions are revoked.
+ * Email confirmation is not sent by this university build; verification status is cleared.
+ */
+export const updateProfileEmailFn = createServerFn({ method: "POST" })
+  .validator(
+    z
+      .object({
+        email: z.string().trim().max(254),
+        currentPassword: z.string().min(1).max(256),
+      })
+      .strict(),
+  )
+  .handler(async ({ data }) => {
+    const { loadSessionUser } = await import("./auth-session.server");
+    const user = await loadSessionUser();
+    if (!user || user.role === "admin") throw new Error("دسترسی به ویرایش ایمیل ندارید.");
+    const normalized = normalizeEmail(data.email);
+    if (normalized === user.email) return { email: user.email, verificationPending: false };
+    await checkAuthRateLimit("login", user.email);
+    const [existing] = await getPool().execute<UserRow[]>(
+      "SELECT id, password_hash, role, status, email FROM users WHERE id = ? AND status = 'active' LIMIT 1",
+      [user.id],
+    );
+    if (!existing[0] || !(await verifyPassword(data.currentPassword, existing[0].password_hash))) {
+      throw new Error("رمز عبور فعلی صحیح نیست.");
+    }
+    const currentToken = getCookie(cookieName);
+    if (!currentToken || !/^[a-f0-9]{64}$/.test(currentToken))
+      throw new Error("جلسه کاربری معتبر نیست.");
+    const connection = await getPool().getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.execute<ResultSetHeader>(
+        "UPDATE users SET email = ?, email_verified_at = NULL WHERE id = ? AND status = 'active'",
+        [normalized, user.id],
+      );
+      await connection.execute<ResultSetHeader>(
+        "UPDATE sessions SET revoked_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL AND token_hash <> ?",
+        [user.id, sessionTokenHash(currentToken)],
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      if ((error as { code?: string }).code === "ER_DUP_ENTRY")
+        throw new Error("این ایمیل قبلاً ثبت شده است.");
+      throw new Error("ذخیره ایمیل انجام نشد؛ دوباره تلاش کنید.");
+    } finally {
+      connection.release();
+    }
+    return { email: normalized, verificationPending: true };
+  });

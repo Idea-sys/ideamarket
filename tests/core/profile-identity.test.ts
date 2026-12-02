@@ -62,7 +62,11 @@ describe("authenticated identity integration (unit/structural, not database E2E)
     const dashboard = source("src/routes/dashboard.tsx");
     assert.doesNotMatch(dashboard, /@\/data\/sample|سارا محمدی|sara@example\.com/);
     assert.match(dashboard, /currentUser\.email/);
-    assert.match(dashboard, /profileInitial\(displayName, currentUser\.email\)/);
+    assert.match(dashboard, /<ProfileAvatar\s+user=/);
+    assert.match(
+      source("src/components/im/ProfileAvatar.tsx"),
+      /profileInitial\(displayName, user\.email\)/,
+    );
     assert.match(dashboard, /persianMembershipDate\(currentUser\.createdAt\)/);
     assert.match(dashboard, /updateProfileNameFn/);
   });

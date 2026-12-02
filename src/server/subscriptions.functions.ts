@@ -34,6 +34,7 @@ export type BusinessSubscriptionState = {
   usedTrial: boolean;
   canStartTrial: boolean;
   premium: boolean;
+  paidAccess: boolean;
   saveLimit: number;
 };
 
@@ -64,14 +65,12 @@ export const getMySubscriptionFn = createServerFn({ method: "GET" }).handler(asy
 
 export const requestPaidSubscriptionFn = createServerFn({ method: "POST" })
   .validator(z.object({ code: z.enum(["pro", "enterprise"]) }).strict())
-  .handler(async ({ data }) => {
-    const { requestPaidSubscription } = await import("./subscriptions.server");
-    return requestPaidSubscription(data.code);
+  .handler(async () => {
+    throw new Error("ثبت اشتراک غیرفعال است؛ مدل درآمدی سامانه درخواست معرفی است.");
   });
 
 export const startBusinessTrialFn = createServerFn({ method: "POST" }).handler(async () => {
-  const { startBusinessTrial } = await import("./subscriptions.server");
-  return startBusinessTrial();
+  throw new Error("دوره آزمایشی اشتراک غیرفعال شده است.");
 });
 
 export const cancelMyPendingSubscriptionFn = createServerFn({ method: "POST" })
@@ -82,8 +81,9 @@ export const cancelMyPendingSubscriptionFn = createServerFn({ method: "POST" })
   });
 
 export const getBusinessInsightsFn = createServerFn({ method: "GET" }).handler(async () => {
-  const { readPremiumBusinessInsights } = await import("./subscriptions.server");
-  return readPremiumBusinessInsights();
+  throw new Error(
+    "گزارش اشتراکی غیرفعال است؛ از شاخص علاقه مخاطبان در داشبورد کسب‌وکار استفاده کنید.",
+  );
 });
 
 export const getAdminSubscriptionsFn = createServerFn({ method: "GET" })

@@ -109,7 +109,7 @@ export function AdminSubscriptions() {
               <tr>
                 <th>کسب‌وکار</th>
                 <th>طرح</th>
-                <th>مبلغ پیشنهادی</th>
+                <th>مبلغ طرح</th>
                 <th>وضعیت</th>
                 <th>تاریخ درخواست</th>
                 <th>عملیات</th>

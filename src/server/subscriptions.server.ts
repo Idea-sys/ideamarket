@@ -160,6 +160,9 @@ async function readSubscriptionStateFor(userId: string): Promise<BusinessSubscri
     [userId],
   );
   const usedTrial = Number(counts[0]?.total ?? 0) > 0;
+  const paidAccess = await (
+    await import("./business-access.server")
+  ).hasVerifiedPaidIdeaAccess(userId);
   return {
     active,
     pending,
@@ -167,6 +170,7 @@ async function readSubscriptionStateFor(userId: string): Promise<BusinessSubscri
     usedTrial,
     canStartTrial: canStartOneTimeTrial(usedTrial, active !== null, pending !== null),
     premium: active !== null,
+    paidAccess,
     saveLimit: active ? PREMIUM_BUSINESS_SAVE_LIMIT : FREE_BUSINESS_SAVE_LIMIT,
   };
 }
@@ -319,7 +323,7 @@ export async function cancelMyPendingSubscription(
 export async function readPremiumBusinessInsights() {
   const user = await requireBusiness();
   const state = await readSubscriptionStateFor(user.id);
-  if (!state.premium) throw new Error("این گزارش فقط برای اشتراک حرفه‌ای فعال در دسترس است.");
+  if (!state.paidAccess) throw new Error("این گزارش فقط با اشتراک پولی تأییدشده در دسترس است.");
   const [rows] = await getPool().execute<InsightRow[]>(
     `SELECT i.id, i.title,
       (SELECT COUNT(*) FROM idea_likes WHERE idea_id = i.id) AS likes,

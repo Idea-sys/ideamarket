@@ -12,19 +12,21 @@ const dataSchema = z
     title: z.string().trim().min(5).max(120),
     description: z.string().trim().min(20).max(10_000),
     categoryId: z.string().regex(/^[1-9][0-9]{0,19}$/),
+    ownershipConfirmed: z.literal(true),
   })
   .strict();
 
-/** Only the authenticated individual can create an idea; never accept an author ID. */
+/** Only verified individual sessions may submit; author is always the authenticated actor. */
 export async function createIdeaFromUpload(
   fields: unknown,
   contents: Uint8Array,
   mimeType: string,
 ): Promise<{ id: string; status: "pending" }> {
   const user = await loadSessionUser();
-  if (!user || user.role !== "individual") throw new Error("برای ثبت ایده با حساب فردی وارد شوید.");
+  if (!user || user.role !== "individual")
+    throw new Error("ثبت ایده فقط برای حساب ایده‌پرداز مجاز است.");
   const data = dataSchema.safeParse(fields);
-  if (!data.success) throw new Error("عنوان، توضیحات یا دسته‌بندی نامعتبر است.");
+  if (!data.success) throw new Error("برای ثبت ایده، تکمیل فیلدها و تأیید مالکیت الزامی است.");
   const image = validateIdeaImage(contents, mimeType);
   const filename = `${randomUUID()}.${image.extension}`;
   const uploadDir = resolve(process.env["IDEA_UPLOAD_DIR"] || "var/idea-images");
@@ -35,8 +37,8 @@ export async function createIdeaFromUpload(
     await connection.beginTransaction();
     // Atomic category lookup + idea insert; never trust a submitted category label.
     const [result] = await connection.execute<ResultSetHeader>(
-      `INSERT INTO ideas (user_id, category_id, title, description, status)
-       SELECT ?, c.id, ?, ?, 'pending' FROM categories AS c WHERE c.id = ? AND c.active = TRUE`,
+      `INSERT INTO ideas (user_id, category_id, title, description, status, ownership_confirmed)
+       SELECT ?, c.id, ?, ?, 'pending', TRUE FROM categories AS c WHERE c.id = ? AND c.active = TRUE`,
       [user.id, data.data.title, data.data.description, data.data.categoryId],
     );
     if (result.affectedRows !== 1) throw new Error("دسته‌بندی انتخاب‌شده معتبر نیست.");

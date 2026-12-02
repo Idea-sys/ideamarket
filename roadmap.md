@@ -15,16 +15,16 @@ This archive is reconstructed from the previously shared code; it is **not** the
 
 These checks do **not** constitute independent production security certification.
 
-## Phase 7C — academic release candidate / pending user acceptance
+## Phase 7C — academic release candidate (accepted 2026-11-26)
 
 - [x] Add guarded, read-only release-preflight checks (test/production mode, DB target, build artifacts, upload directory safety).
 - [x] Add loopback-only, unauthenticated HTTP smoke tool checking public pages, security headers, RTL and invalid private media ID.
-- [x] Unit-test both tools without network or database writes (five new Core tests; 91/91 Core checks passed in authoring environment).
+- [x] Unit-test both tools without network or database writes (five new Core tests; 92/92 Core checks passed on Windows).
 - [x] Update Persian developer README and prepare explicit delivery/acceptance checklist.
-- [ ] Windows: Build / Typecheck / Core / Vitest / ESLint / Git whitespace and read-only DB audit.
-- [ ] Windows: preflight and HTTP smoke tool run against `ideamarket_test`.
-- [ ] Windows: cross-role manual regression, export/backup exercise, mobile/keyboard checks, and final screenshots.
-- [ ] Sign off and Git commit Phase 7C after the user confirms checks.
+- [x] Windows: Build / Typecheck / 92 Core / 17 Vitest / ESLint (0 errors) / Git whitespace and read-only DB audit passed (user-provided logs).
+- [x] Windows: preflight and HTTP smoke tool run against `ideamarket_test`; smoke confirmed public page/status/headers.
+- [x] Windows: user reported 9/9 cross-role and release-readiness manual checks passed.
+- [x] Signed off and committed Phase 7C: `635a1ba` (`phase7-release-c`).
 
 ## Outside academic release scope — not complete
 
@@ -32,3 +32,19 @@ These checks do **not** constitute independent production security certification
 - Real email account recovery, direct business-to-inventor communications.
 - Public production hardening: HTTPS at edge, CSP nonce audit, penetration testing, rate limits at network edge, secrets rotation, monitoring, log retention, backup/restore drill, migration rollback, privacy and data retention review.
 - Full automated MySQL/browser end-to-end tests and real concurrency/load test; existing Core checks are largely isolated/structural.
+
+## Enhancement E2 — referral marketplace pivot (2026-12-02)
+
+- [x] Draft additive `006_contact_referrals.sql` (phone, opt-in contact preference, ownership confirmation, introduction outcome/fee metadata); old migrations untouched.
+- [x] Add phone to signup and contact preferences to account panels (default no disclosure for legacy users).
+- [x] Replace business subscription UI with interest-based searchable/sortable/filterable idea directory and owner-approved introduction requests.
+- [x] Hide featured ideas for anonymous visitors and rename homepage labels.
+- [x] Server-enforce creator ownership checkbox and individual-only submission.
+- [x] Retire public pricing/checkout routes and new subscription requests while preserving historical DB records.
+- [x] Add admin referral report and structural/isolated Core tests.
+- [ ] Windows: Prettier / Build / Typecheck / Core / Vitest / Lint verification on the live repository.
+- [ ] Windows: export test DB, apply migration 006, verify MySQL joins and constraints.
+- [ ] Browser: verify end-to-end referral creation, refusal, acceptance, and no contact leaks with two business accounts.
+- [ ] Final Git commit only after user-approved role/security regressions.
+
+**Deferred**: setting a real referral fee amount, invoicing, verified provider payments and settlements, email/SMS notifications, privacy policy and production security audit.

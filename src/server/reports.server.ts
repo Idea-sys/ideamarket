@@ -61,6 +61,8 @@ async function requireActiveReporter() {
   const user = await loadSessionUser();
   if (!user || !canSubmitReport(user.role))
     throw new Error("برای ثبت گزارش با حساب شخصی یا کسب‌وکار وارد شوید.");
+  const { requireIdeaCatalogAccess } = await import("./business-access.server");
+  await requireIdeaCatalogAccess(user);
   return user;
 }
 async function requireAdmin() {

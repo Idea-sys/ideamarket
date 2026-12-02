@@ -8,7 +8,9 @@ import { getIdeaCategoriesFn } from "@/server/ideas.functions";
 export const Route = createFileRoute("/ideas/new")({
   beforeLoad: async () => {
     const user = await getCurrentUserFn();
-    if (user?.role !== "individual") throw redirect({ to: "/login" });
+    if (!user || user.role === "admin") throw redirect({ to: "/login" });
+    if (user.role === "business") throw redirect({ to: "/business" });
+    return { currentUser: user };
   },
   loader: () => getIdeaCategoriesFn(),
   head: () => ({
@@ -20,7 +22,9 @@ export const Route = createFileRoute("/ideas/new")({
   component: CreateIdea,
 });
 
-type Errors = Partial<Record<"title" | "description" | "categoryId" | "image", string>>;
+type Errors = Partial<
+  Record<"title" | "description" | "categoryId" | "image" | "ownership", string>
+>;
 
 function CreateIdea() {
   const categories = Route.useLoaderData();
@@ -28,6 +32,7 @@ function CreateIdea() {
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
+  const [ownershipConfirmed, setOwnershipConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedId, setSubmittedId] = useState<string | null>(null);
@@ -77,6 +82,7 @@ function CreateIdea() {
     if (!categories.some((c) => c.id === form.categoryId))
       nextErrors.categoryId = "دسته‌بندی معتبری انتخاب کنید.";
     if (!file) nextErrors.image = "انتخاب تصویر محصول الزامی است.";
+    if (!ownershipConfirmed) nextErrors.ownership = "برای ارسال ایده، مالکیت آن را تأیید کنید.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length || !file) return;
     setSaving(true);
@@ -87,6 +93,7 @@ function CreateIdea() {
       payload.set("description", form.description);
       payload.set("categoryId", form.categoryId);
       payload.set("image", file);
+      payload.set("ownershipConfirmed", String(ownershipConfirmed));
       const response = await fetch("/api/idea-submissions", {
         method: "POST",
         body: payload,
@@ -172,10 +179,25 @@ function CreateIdea() {
                   disabled={saving || !!submittedId}
                 />
               </FormField>
+              <label className="im-ownership-choice">
+                <input
+                  type="checkbox"
+                  checked={ownershipConfirmed}
+                  onChange={(event) => setOwnershipConfirmed(event.target.checked)}
+                  disabled={saving || !!submittedId}
+                  required
+                />
+                <span>تأیید می‌کنم که مالک این ایده هستم و حق انتشار آن را دارم.</span>
+              </label>
+              {errors.ownership && (
+                <p className="im-error" role="alert">
+                  {errors.ownership}
+                </p>
+              )}
               <button
                 type="submit"
                 className="im-btn im-btn-primary im-btn-block"
-                disabled={saving || !!submittedId || categories.length === 0}
+                disabled={saving || !!submittedId || categories.length === 0 || !ownershipConfirmed}
               >
                 {saving ? "در حال ثبت..." : submittedId ? "ایده ارسال شد" : "ارسال برای بررسی"}
               </button>

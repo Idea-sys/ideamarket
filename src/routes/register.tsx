@@ -3,6 +3,7 @@ import { registerUserFn } from "@/server/auth.functions";
 import { useState } from "react";
 import { MainNav } from "@/components/im/Layout";
 import { FormField } from "@/components/im/ui";
+import { validPhone } from "@/lib/contact-policy";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/register")({
   component: Register,
 });
 
-type E = Partial<Record<"name" | "email" | "password" | "password_repeat", string>>;
+type E = Partial<Record<"name" | "email" | "phone" | "password" | "password_repeat", string>>;
 
 function Register() {
   const [type, setType] = useState("individual");
@@ -37,6 +38,8 @@ function Register() {
             const n: E = {};
             if (String(f.get("name")).trim().length < 2) n.name = "نام را وارد کنید.";
             if (!/^\S+@\S+\.\S+$/.test(String(f.get("email")))) n.email = "ایمیل معتبر وارد کنید.";
+            if (!validPhone(String(f.get("phone") ?? "")))
+              n.phone = "شماره تماس باید ۹ تا ۱۵ رقم باشد.";
             if (String(f.get("password")).length < 8) n.password = "رمز عبور حداقل ۸ کاراکتر باشد.";
             if (f.get("password") !== f.get("password_repeat"))
               n.password_repeat = "تکرار رمز مطابقت ندارد.";
@@ -49,6 +52,7 @@ function Register() {
                 data: {
                   name: String(f.get("name")),
                   email: String(f.get("email")),
+                  phone: String(f.get("phone")),
                   password: String(f.get("password")),
                   role: type === "business" ? "business" : "individual",
                 },
@@ -104,6 +108,18 @@ function Register() {
               dir="ltr"
               className="im-input"
               autoComplete="email"
+            />
+          </FormField>
+          <FormField id="reg-phone" label="شماره تماس" error={err.phone}>
+            <input
+              id="reg-phone"
+              name="phone"
+              type="tel"
+              dir="ltr"
+              className="im-input"
+              autoComplete="tel"
+              placeholder="09123456789"
+              required
             />
           </FormField>
           <FormField id="reg-password" label="رمز عبور" error={err.password}>

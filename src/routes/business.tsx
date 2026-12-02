@@ -1,27 +1,29 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { getCurrentUserFn, updateProfileNameFn, type SessionUser } from "@/server/auth.functions";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
-import { persianMembershipDate } from "@/lib/profile-format";
 import { useState, type FormEvent } from "react";
 import { PageShell, DashboardSidebar } from "@/components/im/Layout";
+import { ProfileAvatar } from "@/components/im/ProfileAvatar";
+import { ContactPreferences } from "@/components/im/ContactPreferences";
 import {
   CategoryFilter,
   EmptyState,
   ErrorState,
   FormField,
-  IdeaCard,
   Pagination,
   SearchBar,
 } from "@/components/im/ui";
-import { getIdeaCategoriesFn, getPublicIdeasFn, getSavedIdeasFn } from "@/server/ideas.functions";
+import { getCurrentUserFn, type SessionUser } from "@/server/auth.functions";
+import { CURRENT_USER_QUERY_KEY } from "@/hooks/use-current-user";
+import { getIdeaCategoriesFn } from "@/server/ideas.functions";
+import { getBusinessSettingsFn, updateBusinessSettingsFn } from "@/server/profile-extras.functions";
 import {
-  cancelMyPendingSubscriptionFn,
-  getBusinessInsightsFn,
-  getMySubscriptionFn,
-} from "@/server/subscriptions.functions";
+  getBusinessIdeaDirectoryFn,
+  getSentIntroductionsFn,
+  getMyContactSettingsFn,
+  requestIntroductionFn,
+} from "@/server/referrals.functions";
+import { persianMembershipDate } from "@/lib/profile-format";
 import { persianIdeaDate } from "@/lib/idea-format";
-import { statusText } from "@/lib/subscription-policy";
 
 export const Route = createFileRoute("/business")({
   beforeLoad: async () => {
@@ -30,125 +32,116 @@ export const Route = createFileRoute("/business")({
     return { currentUser: user };
   },
   loader: async () => {
-    const [categories, initialIdeas, saved, subscription] = await Promise.all([
+    const [categories, ideas, sent, settings, contacts] = await Promise.all([
       getIdeaCategoriesFn(),
-      getPublicIdeasFn({ data: { search: "", categoryId: null, sort: "popular", page: 1 } }),
-      getSavedIdeasFn(),
-      getMySubscriptionFn(),
+      getBusinessIdeaDirectoryFn({
+        data: { search: "", categoryId: null, sort: "popular", page: 1 },
+      }),
+      getSentIntroductionsFn(),
+      getBusinessSettingsFn(),
+      getMyContactSettingsFn(),
     ]);
-    return { categories, initialIdeas, saved, subscription };
+    return { categories, ideas, sent, settings, contacts };
   },
   head: () => ({
     meta: [
       { title: "داشبورد کسب‌وکار | ایده‌مارکت" },
-      { name: "description", content: "کشف ایده‌های پرطرفدار و شاخص‌های علاقه مخاطبان." },
-      { property: "og:title", content: "داشبورد کسب‌وکار | ایده‌مارکت" },
-      { property: "og:description", content: "داشبورد مخصوص کسب‌وکارها." },
+      { name: "description", content: "شاخص علاقه مخاطبان و درخواست ارتباط با ایده‌پردازان." },
     ],
   }),
   component: BusinessDashboard,
 });
 
 const sidebar = [
-  { label: "نمای کلی", href: "#overview", active: true },
-  { label: "کشف ایده", href: "#discover" },
-  { label: "ذخیره‌شده‌ها", href: "#saved" },
-  { label: "آمار حرفه‌ای", href: "#analytics" },
-  { label: "اشتراک", href: "#plan" },
-  { label: "تنظیمات", href: "#settings" },
+  { label: "شاخص علاقه مخاطبان", href: "#discover", active: true },
+  { label: "درخواست‌های معرفی", href: "#inquiries" },
+  { label: "تنظیمات کسب‌وکار", href: "#settings" },
+  { label: "راه‌های ارتباطی", href: "#contacts" },
 ];
 
 function BusinessDashboard() {
   const { currentUser } = Route.useRouteContext();
   const {
     categories,
-    initialIdeas,
-    saved: initialSaved,
-    subscription: initialSubscription,
+    ideas: initialIdeas,
+    sent: initialSent,
+    settings,
+    contacts,
   } = Route.useLoaderData();
   const queryClient = useQueryClient();
   const [companyName, setCompanyName] = useState(currentUser.displayName);
   const [nameDraft, setNameDraft] = useState(currentUser.displayName);
+  const [industry, setIndustry] = useState(settings.industry);
+  const [website, setWebsite] = useState(settings.website);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
+
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<number | null>(null);
+  const [sort, setSort] = useState<"popular" | "newest">("popular");
   const [page, setPage] = useState(1);
   const list = useQuery({
-    queryKey: ["business-approved-ideas", q, cat, page],
+    queryKey: ["business-interest-directory", q, cat, sort, page],
     queryFn: () =>
-      getPublicIdeasFn({
-        data: {
-          search: q,
-          categoryId: cat ? String(cat) : null,
-          sort: "popular",
-          page,
-        },
+      getBusinessIdeaDirectoryFn({
+        data: { search: q, categoryId: cat ? String(cat) : null, sort, page },
       }),
-    initialData: !q && !cat && page === 1 ? initialIdeas : undefined,
+    initialData: !q && !cat && sort === "popular" && page === 1 ? initialIdeas : undefined,
   });
-  const savedIdeas = useQuery({
-    queryKey: ["saved-ideas"],
-    queryFn: getSavedIdeasFn,
-    initialData: initialSaved,
+  const sent = useQuery({
+    queryKey: ["business-sent-introductions"],
+    queryFn: getSentIntroductionsFn,
+    initialData: initialSent,
   });
-  const subscription = useQuery({
-    queryKey: ["business-subscription"],
-    queryFn: getMySubscriptionFn,
-    initialData: initialSubscription,
-  });
-  const insights = useQuery({
-    queryKey: ["business-insights"],
-    queryFn: getBusinessInsightsFn,
-    enabled: Boolean(subscription.data?.premium),
-  });
-  const [cancelling, setCancelling] = useState(false);
-  const [planError, setPlanError] = useState("");
-  const [planSuccess, setPlanSuccess] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [requestMessage, setRequestMessage] = useState("");
+  const [requesting, setRequesting] = useState(false);
+  const [requestError, setRequestError] = useState("");
+  const [requestSuccess, setRequestSuccess] = useState("");
   const visibleIdeas = list.data?.items ?? [];
-  const max = Math.max(1, ...visibleIdeas.map((idea) => idea.interests));
-  const meanInterests = visibleIdeas.length
-    ? (visibleIdeas.reduce((sum, idea) => sum + idea.interests, 0) / visibleIdeas.length).toFixed(1)
-    : "—";
+  const maxInterest = Math.max(1, ...visibleIdeas.map((idea) => idea.likes + idea.interests));
+  const selectedIdea = visibleIdeas.find((idea) => idea.id === selectedId);
 
-  async function cancelPending() {
-    if (!subscription.data?.pending || cancelling) return;
-    setCancelling(true);
-    setPlanError("");
-    setPlanSuccess("");
+  async function sendRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedId || requesting) return;
+    setRequesting(true);
+    setRequestError("");
+    setRequestSuccess("");
     try {
-      const next = await cancelMyPendingSubscriptionFn({
-        data: { id: subscription.data.pending.id },
-      });
-      queryClient.setQueryData(["business-subscription"], next);
-      setPlanSuccess("درخواست اشتراک با موفقیت لغو شد.");
-      await queryClient.invalidateQueries({ queryKey: ["business-subscription"] });
-    } catch {
-      setPlanError("لغو درخواست انجام نشد. وضعیت اشتراک را تازه کنید.");
-      await subscription.refetch();
+      await requestIntroductionFn({ data: { ideaId: selectedId, message: requestMessage } });
+      await queryClient.invalidateQueries({ queryKey: ["business-sent-introductions"] });
+      setSelectedId(null);
+      setRequestMessage("");
+      setRequestSuccess(
+        "درخواست معرفی برای صاحب ایده ارسال شد. اطلاعات تماس فقط پس از تأیید او نمایش داده می‌شود.",
+      );
+    } catch (issue) {
+      setRequestError(issue instanceof Error ? issue.message : "ثبت درخواست انجام نشد.");
     } finally {
-      setCancelling(false);
+      setRequesting(false);
     }
   }
 
-  async function saveBusinessName(event: FormEvent<HTMLFormElement>) {
+  async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
     setSaveError("");
     setSaveSuccess("");
     try {
-      const { displayName } = await updateProfileNameFn({ data: { displayName: nameDraft } });
-      setCompanyName(displayName);
-      setNameDraft(displayName);
+      const saved = await updateBusinessSettingsFn({
+        data: { displayName: nameDraft, industry, website },
+      });
+      setCompanyName(saved.displayName);
       queryClient.setQueryData<SessionUser | null>(CURRENT_USER_QUERY_KEY, (previous) =>
-        previous ? { ...previous, displayName } : previous,
+        previous ? { ...previous, displayName: saved.displayName } : previous,
       );
-      setSaveSuccess("نام کسب‌وکار با موفقیت ذخیره شد.");
       await queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
-    } catch {
-      setSaveError("نام کسب‌وکار ذخیره نشد؛ لطفاً دوباره تلاش کنید.");
+      setSaveSuccess("تنظیمات کسب‌وکار ذخیره شد.");
+    } catch (issue) {
+      setSaveError(issue instanceof Error ? issue.message : "ذخیره تنظیمات انجام نشد.");
     } finally {
       setSaving(false);
     }
@@ -159,315 +152,235 @@ function BusinessDashboard() {
       <div className="im-container im-dash">
         <DashboardSidebar title={companyName} items={sidebar} />
         <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-          <p className="im-small im-muted">
-            حساب کسب‌وکار: {companyName} · عضو از {persianMembershipDate(currentUser.createdAt)} ·{" "}
-            <span dir="ltr">{currentUser.email}</span>
-          </p>
-          <div className="im-alert im-alert-warning" role="note">
-            درخواست پلن‌های پولی فعلاً بدون پرداخت ثبت می‌شود و دسترسی پولی ایجاد نمی‌کند. دوره
-            آزمایشی رایگان قابل فعال‌سازی است.
-          </div>
-          <div id="overview" className="im-grid im-grid-4">
-            <div className="im-card">
-              <p className="im-muted im-small">ایده‌های منتشرشده</p>
-              <p className="im-stat">{list.data?.total.toLocaleString("fa-IR") ?? "—"}</p>
-            </div>
-            <div className="im-card">
-              <p className="im-muted im-small">
-                ایده‌های ذخیره‌شده (سقف طرح: {subscription.data?.saveLimit ?? 10})
-              </p>
-              <p className="im-stat">{savedIdeas.data?.length.toLocaleString("fa-IR") ?? "—"}</p>
-            </div>
-            <div className="im-card">
-              <p className="im-muted im-small">میانگین علاقه خرید در صفحه فعلی</p>
-              <p className="im-stat">{meanInterests}</p>
-            </div>
-            <div className="im-card">
-              <p className="im-muted im-small">طرح فعلی</p>
-              <p className="im-stat" style={{ fontSize: "1.2rem" }}>
-                {subscription.data?.active?.title ?? "رایگان"}
-              </p>
-            </div>
+          <div className="im-card">
+            <h1 className="im-card-title">پنل کسب‌وکار {companyName}</h1>
+            <p className="im-small im-muted">
+              عضو از {persianMembershipDate(currentUser.createdAt)} · ارتباط با ایده‌پردازان با
+              درخواست معرفی و تأیید آن‌ها انجام می‌شود.
+            </p>
+            <p className="im-muted im-small">
+              مدل درآمدی سامانه «حق معرفی» است؛ ثبت درخواست یا تأیید آن به‌تنهایی به معنای پرداخت
+              وجه نیست.
+            </p>
           </div>
 
-          <div id="discover" className="im-card">
-            <h2 className="im-card-title">شاخص علاقه مخاطبان</h2>
-            <div style={{ marginBottom: "1rem" }}>
-              <SearchBar
-                value={q}
-                onChange={(value) => {
-                  setQ(value);
-                  setPage(1);
-                }}
-              />
+          <section id="discover" className="im-card">
+            <div className="im-toolbar">
+              <div>
+                <h2 className="im-card-title">شاخص علاقه مخاطبان</h2>
+                <p className="im-muted im-small">
+                  ایده‌های تأییدشده، همراه با آمار واقعی پسند و علاقه خرید
+                </p>
+              </div>
+              <span className="im-badge">
+                {(list.data?.total ?? 0).toLocaleString("fa-IR")} ایده
+              </span>
             </div>
-            <div style={{ marginBottom: "1rem" }}>
-              <CategoryFilter
-                value={cat}
-                items={categories}
-                onChange={(value) => {
-                  setCat(value);
-                  setPage(1);
-                }}
-              />
+            <div className="im-toolbar" style={{ marginBlock: "1rem" }}>
+              <div style={{ flex: "1 1 270px" }}>
+                <SearchBar
+                  value={q}
+                  onChange={(value) => {
+                    setQ(value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+              <div className="im-field" style={{ margin: 0 }}>
+                <label htmlFor="business-sort" className="sr-only">
+                  مرتب‌سازی
+                </label>
+                <select
+                  id="business-sort"
+                  className="im-select"
+                  value={sort}
+                  onChange={(event) => {
+                    setSort(event.target.value as "popular" | "newest");
+                    setPage(1);
+                  }}
+                >
+                  <option value="popular">محبوب‌ترین</option>
+                  <option value="newest">جدیدترین</option>
+                </select>
+              </div>
             </div>
+            <CategoryFilter
+              items={categories}
+              value={cat}
+              onChange={(value) => {
+                setCat(value);
+                setPage(1);
+              }}
+            />
+            {requestSuccess && (
+              <p className="im-alert" role="status">
+                {requestSuccess}
+              </p>
+            )}
             {list.isError ? (
-              <ErrorState text="دریافت ایده‌ها ناموفق بود." onRetry={() => void list.refetch()} />
+              <ErrorState
+                text="دریافت شاخص علاقه مخاطبان انجام نشد."
+                onRetry={() => void list.refetch()}
+              />
+            ) : list.isPending ? (
+              <p role="status" className="im-muted">
+                در حال دریافت داده‌های واقعی...
+              </p>
             ) : visibleIdeas.length ? (
-              <div className="im-table-wrap">
-                <table className="im-table">
-                  <thead>
-                    <tr>
-                      <th>ایده</th>
-                      <th>دسته</th>
-                      <th>لایک</th>
-                      <th>علاقه خرید</th>
-                      <th style={{ minWidth: 140 }}>شاخص</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleIdeas.map((i) => (
-                      <tr key={i.id}>
-                        <td>{i.title}</td>
-                        <td>{i.category_name}</td>
-                        <td>{i.likes}</td>
-                        <td>{i.interests}</td>
-                        <td>
-                          <div style={{ background: "var(--muted)", borderRadius: 99, height: 8 }}>
-                            <div
-                              style={{
-                                width: `${(i.interests / max) * 100}%`,
-                                background: "var(--primary)",
-                                height: 8,
-                                borderRadius: 99,
-                              }}
-                            />
-                          </div>
-                        </td>
-                        <td>
-                          <Link
-                            to="/ideas/$id"
-                            params={{ id: String(i.id) }}
-                            className="im-btn im-btn-ghost im-btn-sm"
-                          >
-                            جزئیات
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="im-grid im-grid-2" style={{ marginTop: "1.25rem" }}>
+                {visibleIdeas.map((idea) => {
+                  const interest = idea.likes + idea.interests;
+                  const alreadyRequested = sent.data?.some((entry) => entry.ideaId === idea.id);
+                  return (
+                    <article key={idea.id} className="im-interest-card">
+                      <div className="im-toolbar">
+                        <span className="im-badge">{idea.category}</span>
+                        <span className="im-small im-muted">{persianIdeaDate(idea.createdAt)}</span>
+                      </div>
+                      <h3 className="im-card-title" style={{ marginTop: ".75rem" }}>
+                        {idea.title}
+                      </h3>
+                      <div className="im-toolbar im-interest-numbers">
+                        <span>❤️ {idea.likes.toLocaleString("fa-IR")} پسند</span>
+                        <span>✦ {idea.interests.toLocaleString("fa-IR")} علاقه خرید</span>
+                      </div>
+                      <div
+                        className="im-interest-meter"
+                        role="meter"
+                        aria-label={`شاخص محبوبیت ایده ${idea.title}`}
+                        aria-valuemin={0}
+                        aria-valuemax={maxInterest}
+                        aria-valuenow={interest}
+                      >
+                        <span
+                          style={{ width: `${Math.min(100, (interest / maxInterest) * 100)}%` }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="im-btn im-btn-primary im-btn-sm"
+                        disabled={Boolean(alreadyRequested)}
+                        onClick={() => {
+                          setSelectedId(idea.id);
+                          setRequestMessage("");
+                          setRequestError("");
+                        }}
+                      >
+                        {alreadyRequested ? "درخواست قبلاً ثبت شده" : "درخواست ارتباط با صاحب ایده"}
+                      </button>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
-              <EmptyState title="نتیجه‌ای یافت نشد" />
+              <EmptyState title="ایده‌ای با این جستجو یافت نشد" />
             )}
-          </div>
+            {list.data && list.data.totalPages > 1 && (
+              <div style={{ marginTop: "1.25rem" }}>
+                <Pagination page={page} total={list.data.totalPages} onChange={setPage} />
+              </div>
+            )}
+          </section>
 
-          {list.data && list.data.totalPages > 1 && (
-            <Pagination page={page} total={list.data.totalPages} onChange={setPage} />
-          )}
-          <div id="saved">
-            <h2 className="im-card-title">ایده‌های ذخیره‌شده (حداکثر ۱۰۰ مورد اخیر)</h2>
-            {savedIdeas.isError ? (
+          <section id="inquiries" className="im-card">
+            <h2 className="im-card-title">درخواست‌های معرفی من</h2>
+            <p className="im-muted im-small">
+              فقط درخواست پذیرفته‌شده اطلاعات تماس انتخابی ایده‌پرداز را نمایش می‌دهد.
+            </p>
+            {sent.isError ? (
               <ErrorState
-                text="دریافت ایده‌های ذخیره‌شده ناموفق بود."
-                onRetry={() => void savedIdeas.refetch()}
+                text="خواندن درخواست‌ها ناموفق بود."
+                onRetry={() => void sent.refetch()}
               />
-            ) : savedIdeas.data?.length ? (
-              <div className="im-grid im-grid-3">
-                {savedIdeas.data.map((idea) => (
-                  <IdeaCard key={idea.id} idea={idea} />
+            ) : sent.data?.length ? (
+              <div className="im-introduction-list">
+                {sent.data.map((entry) => (
+                  <article key={entry.id} className="im-interest-card">
+                    <div className="im-toolbar">
+                      <strong>{entry.title}</strong>
+                      <span className="im-badge">
+                        {entry.status === "pending"
+                          ? "در انتظار تأیید"
+                          : entry.status === "answered"
+                            ? "تأییدشده"
+                            : "ردشده / بسته"}
+                      </span>
+                    </div>
+                    <p className="im-small im-muted">
+                      ثبت شده در {persianIdeaDate(entry.createdAt)}
+                    </p>
+                    {entry.status === "answered" && entry.contact && (
+                      <div className="im-alert" role="status">
+                        <strong>راه ارتباطی تأییدشده:</strong>
+                        {entry.contact.email && (
+                          <p>
+                            ایمیل:{" "}
+                            <a href={`mailto:${entry.contact.email}`} dir="ltr">
+                              {entry.contact.email}
+                            </a>
+                          </p>
+                        )}
+                        {entry.contact.phone && (
+                          <p>
+                            شماره:{" "}
+                            <a href={`tel:${entry.contact.phone}`} dir="ltr">
+                              {entry.contact.phone}
+                            </a>
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </article>
                 ))}
               </div>
             ) : (
-              <div className="im-card im-muted">هنوز ایده‌ای ذخیره نکرده‌اید.</div>
+              <p className="im-muted">هنوز درخواستی ارسال نکرده‌اید.</p>
             )}
-          </div>
+          </section>
 
-          <div id="analytics" className="im-card">
-            <h2 className="im-card-title">آمار حرفه‌ای (۳۰ روز گذشته)</h2>
-            {!subscription.data?.premium ? (
-              <div>
-                <p className="im-muted">
-                  این گزارش اضافه فقط در دوره آزمایشی یا اشتراک حرفه‌ای فعال نمایش داده می‌شود.
-                </p>
-                <Link
-                  to="/checkout"
-                  search={{ plan: "trial-pro" }}
-                  className="im-btn im-btn-outline im-btn-sm"
-                >
-                  بررسی دوره آزمایشی
-                </Link>
-              </div>
-            ) : insights.isError ? (
-              <ErrorState
-                text="دریافت گزارش حرفه‌ای ناموفق بود."
-                onRetry={() => void insights.refetch()}
-              />
-            ) : insights.isPending ? (
-              <p role="status" className="im-muted">
-                در حال دریافت آمار...
-              </p>
-            ) : insights.data?.length ? (
-              <div className="im-table-wrap">
-                <table className="im-table">
-                  <thead>
-                    <tr>
-                      <th>ایده</th>
-                      <th>لایک</th>
-                      <th>نظر</th>
-                      <th>علاقه به خرید</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {insights.data.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.title}</td>
-                        <td>{item.likes}</td>
-                        <td>{item.comments}</td>
-                        <td>{item.interests}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="im-muted">در ۳۰ روز گذشته ایده عمومی برای تحلیل وجود ندارد.</p>
-            )}
-          </div>
-          <div id="plan" className="im-card">
-            <h2 className="im-card-title">وضعیت اشتراک واقعی</h2>
-            {subscription.isError && (
-              <ErrorState
-                text="دریافت اشتراک انجام نشد."
-                onRetry={() => void subscription.refetch()}
-              />
-            )}
-            {subscription.data?.active ? (
-              <p>
-                طرح فعال: <strong>{subscription.data.active.title}</strong> · پایان:{" "}
-                {subscription.data.active.expiresAt
-                  ? persianIdeaDate(subscription.data.active.expiresAt)
-                  : "نامشخص"}
-              </p>
-            ) : (
-              <p>
-                طرح پیش‌فرض: <strong>رایگان</strong> (۱۰ ایده ذخیره‌شده)
-              </p>
-            )}
-            {subscription.data?.pending && (
-              <div className="im-alert im-alert-warning" style={{ marginTop: ".75rem" }}>
-                <p>
-                  درخواست باز: {subscription.data.pending.title} ·{" "}
-                  {statusText(subscription.data.pending.effectiveStatus)}
-                </p>
-                <p className="im-small">بدون پرداخت و بدون فعال‌سازی اشتراک پولی</p>
-                <button
-                  className="im-btn im-btn-outline im-btn-sm"
-                  disabled={cancelling}
-                  onClick={() => void cancelPending()}
-                >
-                  {cancelling ? "در حال لغو..." : "لغو درخواست در انتظار"}
-                </button>
-              </div>
-            )}
-            {!subscription.data?.usedTrial && subscription.data?.canStartTrial && (
-              <p className="im-small">یک دوره آزمایشی رایگان حرفه‌ای برای این حساب در دسترس است.</p>
-            )}
-            {planError && (
-              <p className="im-error" role="alert">
-                {planError}
-              </p>
-            )}
-            {planSuccess && (
-              <p className="im-alert" role="status">
-                {planSuccess}
-              </p>
-            )}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: ".5rem", marginTop: ".75rem" }}>
-              <Link to="/pricing" className="im-btn im-btn-primary im-btn-sm">
-                مشاهده طرح‌ها
-              </Link>
-              {subscription.data?.canStartTrial && (
-                <Link
-                  to="/checkout"
-                  search={{ plan: "trial-pro" }}
-                  className="im-btn im-btn-outline im-btn-sm"
-                >
-                  شروع دوره آزمایشی
-                </Link>
-              )}
-            </div>
-            {!!subscription.data?.history.length && (
-              <div className="im-table-wrap" style={{ marginTop: "1rem" }}>
-                <h3 className="im-card-title">تاریخچه اشتراک</h3>
-                <table className="im-table">
-                  <thead>
-                    <tr>
-                      <th>طرح</th>
-                      <th>وضعیت</th>
-                      <th>تاریخ ثبت</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {subscription.data.history.map((entry) => (
-                      <tr key={entry.id}>
-                        <td>{entry.title}</td>
-                        <td>{statusText(entry.effectiveStatus)}</td>
-                        <td>{persianIdeaDate(entry.createdAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <form id="settings" className="im-card" onSubmit={saveBusinessName}>
+          <form id="settings" className="im-card" onSubmit={saveSettings}>
             <h2 className="im-card-title">تنظیمات حساب کسب‌وکار</h2>
+            <ProfileAvatar user={currentUser} displayName={companyName} />
             <div className="im-grid im-grid-2">
               <FormField id="biz-name" label="نام شرکت">
                 <input
                   id="biz-name"
-                  name="Business[name]"
                   className="im-input"
                   value={nameDraft}
                   onChange={(event) => setNameDraft(event.target.value)}
                   minLength={2}
                   maxLength={180}
                   required
-                  disabled={saving}
                 />
               </FormField>
-              <FormField id="biz-email" label="ایمیل تماس">
+              <FormField id="biz-industry" label="حوزه فعالیت">
+                <input
+                  id="biz-industry"
+                  className="im-input"
+                  value={industry}
+                  onChange={(event) => setIndustry(event.target.value)}
+                  maxLength={160}
+                />
+              </FormField>
+              <FormField id="biz-website" label="وب‌سایت">
+                <input
+                  id="biz-website"
+                  className="im-input"
+                  type="url"
+                  dir="ltr"
+                  value={website}
+                  placeholder="https://example.com"
+                  onChange={(event) => setWebsite(event.target.value)}
+                />
+              </FormField>
+              <FormField id="biz-email" label="ایمیل حساب">
                 <input
                   id="biz-email"
-                  name="Business[email]"
+                  className="im-input"
                   type="email"
                   dir="ltr"
-                  className="im-input"
                   value={currentUser.email}
                   readOnly
-                />
-              </FormField>
-              <FormField id="biz-field" label="حوزه فعالیت">
-                <input
-                  id="biz-field"
-                  name="Business[industry]"
-                  className="im-input"
-                  placeholder="در فاز بعد فعال می‌شود"
-                  disabled
-                />
-              </FormField>
-              <FormField id="biz-site" label="وب‌سایت">
-                <input
-                  id="biz-site"
-                  name="Business[website]"
-                  dir="ltr"
-                  className="im-input"
-                  placeholder="در فاز بعد فعال می‌شود"
-                  disabled
                 />
               </FormField>
             </div>
@@ -477,19 +390,83 @@ function BusinessDashboard() {
               </p>
             )}
             {saveSuccess && (
-              <p className="im-small" role="status">
+              <p className="im-alert" role="status">
                 {saveSuccess}
               </p>
             )}
-            <p className="im-small im-muted">
-              ویرایش ایمیل، حوزه فعالیت و وب‌سایت نیازمند مراحل تکمیلی و تأیید ایمیل است.
-            </p>
-            <button className="im-btn im-btn-primary" type="submit" disabled={saving}>
-              {saving ? "در حال ذخیره..." : "ذخیره نام کسب‌وکار"}
+            <button type="submit" className="im-btn im-btn-primary im-btn-sm" disabled={saving}>
+              {saving ? "در حال ذخیره..." : "ذخیره تنظیمات"}
             </button>
           </form>
+          <div id="contacts">
+            <ContactPreferences initial={contacts} business />
+          </div>
         </div>
       </div>
+
+      {selectedIdea && (
+        <div
+          className="im-dialog-backdrop"
+          onClick={() => {
+            if (!requesting) setSelectedId(null);
+          }}
+        >
+          <div
+            className="im-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="introduction-dialog-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <form onSubmit={sendRequest}>
+              <h2 id="introduction-dialog-title" className="im-card-title">
+                درخواست معرفی
+              </h2>
+              <p className="im-muted">{selectedIdea.title}</p>
+              <div className="im-field">
+                <label className="im-label" htmlFor="inquiry-message">
+                  پیام به صاحب ایده
+                </label>
+                <textarea
+                  id="inquiry-message"
+                  className="im-textarea"
+                  minLength={10}
+                  maxLength={1000}
+                  value={requestMessage}
+                  onChange={(event) => setRequestMessage(event.target.value)}
+                  required
+                />
+              </div>
+              <p className="im-small im-muted">
+                پس از تأیید صاحب ایده، اطلاعات تماس انتخابی او در بخش درخواست‌های من قابل مشاهده
+                خواهد بود.
+              </p>
+              {requestError && (
+                <p className="im-error" role="alert">
+                  {requestError}
+                </p>
+              )}
+              <div className="im-dialog-actions">
+                <button
+                  type="button"
+                  className="im-btn im-btn-outline"
+                  disabled={requesting}
+                  onClick={() => setSelectedId(null)}
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="im-btn im-btn-primary"
+                  disabled={requesting || requestMessage.trim().length < 10}
+                >
+                  {requesting ? "در حال ارسال..." : "ارسال درخواست"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }

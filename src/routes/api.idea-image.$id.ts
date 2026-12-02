@@ -14,6 +14,8 @@ export const Route = createFileRoute("/api/idea-image/$id")({
         if (!/^[1-9][0-9]{0,19}$/.test(params.id))
           return new Response("Not found", { status: 404 });
         const user = await loadSessionUser();
+        const { mayViewIdeaCatalog } = await import("@/server/business-access.server");
+        if (!(await mayViewIdeaCatalog(user))) return new Response("Not found", { status: 404 });
         const [rows] = await getPool().execute<import("mysql2").RowDataPacket[]>(
           `SELECT im.storage_path, im.mime_type
              FROM idea_images AS im JOIN ideas AS i ON i.id = im.idea_id

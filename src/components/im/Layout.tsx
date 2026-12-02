@@ -8,7 +8,6 @@ const navItems = [
   { to: "/", label: "خانه" },
   { to: "/ideas", label: "کاوش ایده‌ها" },
   { to: "/ideas/new", label: "ثبت ایده" },
-  { to: "/pricing", label: "اشتراک کسب‌وکار" },
 ] as const;
 
 export function MainNav() {
@@ -34,33 +33,32 @@ export function MainNav() {
         <div id="main-menu" className={`im-nav-collapse${open ? " open" : ""}`}>
           <nav aria-label="منوی اصلی">
             <ul className="im-nav-links">
-              {navItems.map((n) => (
-                <li key={n.to}>
-                  <Link
-                    onClick={() => setOpen(false)}
-                    to={n.to}
-                    activeProps={{ className: "active", "aria-current": "page" as const }}
-                    activeOptions={{ exact: true }}
-                  >
-                    {n.label}
-                  </Link>
-                </li>
-              ))}
+              {navItems
+                .filter((item) =>
+                  isPending || user?.role === "business"
+                    ? item.to === "/"
+                    : user?.role === "admin"
+                      ? item.to !== "/ideas/new"
+                      : true,
+                )
+                .map((n) => (
+                  <li key={n.to}>
+                    <Link
+                      onClick={() => setOpen(false)}
+                      to={n.to}
+                      activeProps={{ className: "active", "aria-current": "page" as const }}
+                      activeOptions={{ exact: true }}
+                    >
+                      {n.label}
+                    </Link>
+                  </li>
+                ))}
             </ul>
           </nav>
           <div className="im-nav-actions">
             {user ? (
               <>
-                <span
-                  className="im-small im-muted"
-                  title={user.displayName}
-                  style={{
-                    maxWidth: "12rem",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <span className="im-small im-muted im-nav-user-name" title={user.displayName}>
                   {user.displayName}
                 </span>
                 <Link
@@ -120,6 +118,8 @@ export function MainNav() {
 }
 
 export function Footer() {
+  const { data: user, isPending } = useCurrentUser();
+  const isBusiness = isPending || user?.role === "business";
   return (
     <footer className="im-footer">
       <div className="im-container im-grid im-grid-4">
@@ -133,32 +133,40 @@ export function Footer() {
           <h4>پلتفرم</h4>
           <ul>
             <li>
-              <Link to="/ideas">کاوش ایده‌ها</Link>
+              <Link to="/">خانه</Link>
             </li>
-            <li>
-              <Link to="/ideas/new">ثبت ایده</Link>
-            </li>
-            <li>
-              <Link to="/pricing">تعرفه‌ها</Link>
-            </li>
+            {!isBusiness && (
+              <li>
+                <Link to="/ideas">کاوش ایده‌ها</Link>
+              </li>
+            )}
+            {!isBusiness && user?.role !== "admin" && (
+              <li>
+                <Link to="/ideas/new">ثبت ایده</Link>
+              </li>
+            )}
           </ul>
         </div>
         <div>
           <h4>حساب کاربری</h4>
           <ul>
-            <li>
-              <Link to="/dashboard">داشبورد ایده‌پرداز</Link>
-            </li>
-            <li>
-              <Link to="/business">داشبورد کسب‌وکار</Link>
-            </li>
+            {!isBusiness && (
+              <li>
+                <Link to="/dashboard">داشبورد ایده‌پرداز</Link>
+              </li>
+            )}
+            {(isBusiness || !user) && (
+              <li>
+                <Link to="/business">داشبورد کسب‌وکار</Link>
+              </li>
+            )}
           </ul>
         </div>
         <div>
           <h4>درباره این نسخه</h4>
           <p className="im-small">
-            این سامانه در مرحله آزمایشی دانشگاهی است؛ پرداخت آنلاین و ارتباط مستقیم با صاحب ایده
-            هنوز فعال نیست.
+            این سامانه نسخه آزمایشی دانشگاهی است. معرفی کسب‌وکار با درخواست و تأیید صاحب ایده انجام
+            می‌شود؛ پرداخت حق معرفی هنوز درون سامانه فعال نیست.
           </p>
         </div>
       </div>

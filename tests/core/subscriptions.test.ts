@@ -15,7 +15,7 @@ import {
 
 const read = (file: string) => readFileSync(file, "utf8");
 
-describe("phase 6 subscriptions (unit and structural checks; NOT MySQL/browser E2E)", () => {
+describe("archived phase 6 subscription safeguards (inactive model; NOT MySQL/browser E2E)", () => {
   it("treats free business access as the default and only active unexpired premium as premium", () => {
     const future = new Date(Date.now() + 86400_000).toISOString();
     const past = new Date(Date.now() - 86400_000).toISOString();
@@ -45,7 +45,8 @@ describe("phase 6 subscriptions (unit and structural checks; NOT MySQL/browser E
     assert.equal(formatPlanMoney("0.00", "IRR"), "۰ تومان");
     assert.equal(formatPlanMoney(null, null), "قیمت تعیین نشده");
     assert.equal(statusText("pending"), "در انتظار پرداخت");
-    assert.match(PLAN_FEATURES.enterprise.join(" "), /هنوز پیاده‌سازی نشده‌اند/);
+    assert.match(PLAN_FEATURES.enterprise.join(" "), /امکانات حرفه‌ای/);
+    assert.doesNotMatch(PLAN_FEATURES.enterprise.join(" "), /Excel|تیمی/);
   });
   it("seeds plans in a separate non-destructive, auditable migration", () => {
     const sql = read("db/migrations/004_subscription_catalog.sql");
@@ -114,8 +115,7 @@ describe("phase 6 subscriptions (unit and structural checks; NOT MySQL/browser E
     assert.match(src, /hasVerifiedPremiumEntitlement/);
     assert.doesNotMatch(src, /'active'.*requestPaidSubscription/);
     const checkout = read("src/routes/checkout.tsx");
-    assert.match(checkout, /هیچ مبلغی دریافت/);
-    assert.match(checkout, /user\?\.role !== "business"/);
+    assert.match(checkout, /redirect/);
     assert.doesNotMatch(checkout, /پرداخت موفق انجام شد/);
   });
   it("enforces free/premium saved-idea limits in a database transaction", () => {
@@ -129,7 +129,7 @@ describe("phase 6 subscriptions (unit and structural checks; NOT MySQL/browser E
   });
   it("protects premium analytics server side and allows only public approved ideas", () => {
     const src = read("src/server/subscriptions.server.ts");
-    assert.match(src, /if \(!state\.premium\) throw new Error/);
+    assert.match(src, /if \(!state\.paidAccess\) throw new Error/);
     assert.match(src, /i\.status = 'approved'/);
     assert.match(src, /owner\.status = 'active'/);
     assert.match(src, /INTERVAL 30 DAY/);
@@ -146,11 +146,13 @@ describe("phase 6 subscriptions (unit and structural checks; NOT MySQL/browser E
     assert.match(src, /cancel_subscription_request/);
     assert.doesNotMatch(src, /adminApprovePayment|manuallyVerifyPayment/);
   });
-  it("wires pricing, checkout, business and admin into real subscription functions", () => {
-    assert.match(read("src/routes/pricing.tsx"), /getSubscriptionPlansFn/);
-    assert.doesNotMatch(read("src/routes/pricing.tsx"), /from "@\/data\/sample"/);
-    assert.match(read("src/routes/checkout.tsx"), /requestPaidSubscriptionFn/);
-    assert.match(read("src/routes/business.tsx"), /getBusinessInsightsFn/);
-    assert.match(read("src/routes/admin.tsx"), /<AdminSubscriptions \/>/);
+  it("retires old subscription storefront and preserves legacy billing records", () => {
+    assert.match(read("src/routes/pricing.tsx"), /throw redirect/);
+    assert.match(read("src/routes/checkout.tsx"), /throw redirect/);
+    assert.doesNotMatch(read("src/routes/business.tsx"), /getMySubscriptionFn/);
+    assert.doesNotMatch(read("src/routes/admin.tsx"), /<AdminSubscriptions \/>/);
+    const functions = read("src/server/subscriptions.functions.ts");
+    assert.match(functions, /ثبت اشتراک غیرفعال است/);
+    assert.match(functions, /دوره آزمایشی اشتراک غیرفعال شده است/);
   });
 });

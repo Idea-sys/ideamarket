@@ -23,8 +23,14 @@ export const Route = createFileRoute("/api/idea-submissions")({
         // Reject unauthenticated requests before accepting or parsing image bytes.
         const { loadSessionUser } = await import("@/server/auth-session.server");
         const current = await loadSessionUser();
-        if (!current || current.role !== "individual") {
-          return Response.json({ error: "برای ثبت ایده با حساب فردی وارد شوید." }, { status: 401 });
+        if (!current || current.role === "admin") {
+          return Response.json({ error: "برای ثبت ایده با حساب مجاز وارد شوید." }, { status: 401 });
+        }
+        if (current.role !== "individual") {
+          return Response.json(
+            { error: "ثبت ایده فقط برای حساب ایده‌پرداز مجاز است." },
+            { status: 403 },
+          );
         }
         const contentType = request.headers.get("content-type") || "";
         if (!contentType.startsWith("multipart/form-data;")) {
@@ -50,6 +56,12 @@ export const Route = createFileRoute("/api/idea-submissions")({
           } catch {
             return Response.json({ error: "فرمت فرم ارسالی نامعتبر است." }, { status: 400 });
           }
+          if (form.get("ownershipConfirmed") !== "true") {
+            return Response.json(
+              { error: "برای ثبت ایده باید مالکیت آن را تأیید کنید." },
+              { status: 422 },
+            );
+          }
           const image = form.get("image");
           if (!(image instanceof File) || image.size > 2 * 1024 * 1024 || !image.size) {
             return Response.json(
@@ -61,6 +73,7 @@ export const Route = createFileRoute("/api/idea-submissions")({
             title: form.get("title"),
             description: form.get("description"),
             categoryId: form.get("categoryId"),
+            ownershipConfirmed: form.get("ownershipConfirmed") === "true",
           };
           const { createIdeaFromUpload } = await import("@/server/idea-create.server");
           const result = await createIdeaFromUpload(
@@ -74,7 +87,7 @@ export const Route = createFileRoute("/api/idea-submissions")({
           if (message.includes("حجم درخواست"))
             return Response.json({ error: message }, { status: 413 });
           if (
-            /^(برای ثبت ایده|عنوان، توضیحات|فرمت تصویر|حجم تصویر|محتوای فایل|دسته‌بندی)/.test(
+            /^(برای ثبت ایده|برای ثبت ایده باید|عنوان، توضیحات|فرمت تصویر|حجم تصویر|محتوای فایل|دسته‌بندی)/.test(
               message,
             )
           ) {

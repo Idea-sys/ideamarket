@@ -94,15 +94,17 @@ describe("phase 2 idea submission: independent checks (not MySQL E2E)", () => {
     assert.equal(file.type, "image/png");
     assert.deepEqual(Buffer.from(await file.arrayBuffer()), png);
   });
-  it("creates a pending idea under the verified individual session, never from a client author ID", () => {
+  it("creates a pending idea only for individuals after ownership confirmation", () => {
     const code = read("src/server/idea-create.server.ts");
     assert.match(code, /const user = await loadSessionUser\(\)/);
     assert.match(code, /user\.role !== "individual"/);
+    assert.match(code, /ownershipConfirmed: z\.literal\(true\)/);
     assert.match(
       code,
       /\[user\.id, data\.data\.title, data\.data\.description, data\.data\.categoryId\]/,
     );
     assert.match(code, /'pending'/);
+    assert.match(code, /ownership_confirmed/);
     assert.match(code, /await connection\.beginTransaction\(\)/);
     assert.match(code, /await connection\.rollback\(\)/);
     assert.match(code, /connection\.release\(\)/);

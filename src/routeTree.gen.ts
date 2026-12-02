@@ -19,10 +19,12 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ApiIdeaSubmissionsRouteImport } from './routes/api.idea-submissions'
+import { Route as ApiProfileAvatarRouteImport } from './routes/api.profile-avatar'
 import { Route as IdeasIndexRouteImport } from './routes/ideas.index'
 import { Route as IdeasIdRouteImport } from './routes/ideas.$id'
 import { Route as IdeasNewRouteImport } from './routes/ideas.new'
 import { Route as ApiIdeaImageIdRouteImport } from './routes/api.idea-image.$id'
+import { Route as ApiProfileAvatarIdRouteImport } from './routes/api.profile-avatar.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -74,6 +76,11 @@ const ApiIdeaSubmissionsRoute = ApiIdeaSubmissionsRouteImport.update({
   path: '/api/idea-submissions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProfileAvatarRoute = ApiProfileAvatarRouteImport.update({
+  id: '/api/profile-avatar',
+  path: '/api/profile-avatar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IdeasIndexRoute = IdeasIndexRouteImport.update({
   id: '/ideas/',
   path: '/ideas/',
@@ -94,6 +101,11 @@ const ApiIdeaImageIdRoute = ApiIdeaImageIdRouteImport.update({
   path: '/api/idea-image/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProfileAvatarIdRoute = ApiProfileAvatarIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiProfileAvatarRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -106,10 +118,12 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
   '/api/idea-submissions': typeof ApiIdeaSubmissionsRoute
+  '/api/profile-avatar': typeof ApiProfileAvatarRouteWithChildren
   '/ideas/$id': typeof IdeasIdRoute
   '/ideas/new': typeof IdeasNewRoute
   '/ideas/': typeof IdeasIndexRoute
   '/api/idea-image/$id': typeof ApiIdeaImageIdRoute
+  '/api/profile-avatar/$id': typeof ApiProfileAvatarIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -122,10 +136,12 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
   '/api/idea-submissions': typeof ApiIdeaSubmissionsRoute
+  '/api/profile-avatar': typeof ApiProfileAvatarRouteWithChildren
   '/ideas/$id': typeof IdeasIdRoute
   '/ideas/new': typeof IdeasNewRoute
   '/ideas': typeof IdeasIndexRoute
   '/api/idea-image/$id': typeof ApiIdeaImageIdRoute
+  '/api/profile-avatar/$id': typeof ApiProfileAvatarIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -139,10 +155,12 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
   '/api/idea-submissions': typeof ApiIdeaSubmissionsRoute
+  '/api/profile-avatar': typeof ApiProfileAvatarRouteWithChildren
   '/ideas/$id': typeof IdeasIdRoute
   '/ideas/new': typeof IdeasNewRoute
   '/ideas/': typeof IdeasIndexRoute
   '/api/idea-image/$id': typeof ApiIdeaImageIdRoute
+  '/api/profile-avatar/$id': typeof ApiProfileAvatarIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -157,10 +175,12 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/register'
     | '/api/idea-submissions'
+    | '/api/profile-avatar'
     | '/ideas/$id'
     | '/ideas/new'
     | '/ideas/'
     | '/api/idea-image/$id'
+    | '/api/profile-avatar/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -173,10 +193,12 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/register'
     | '/api/idea-submissions'
+    | '/api/profile-avatar'
     | '/ideas/$id'
     | '/ideas/new'
     | '/ideas'
     | '/api/idea-image/$id'
+    | '/api/profile-avatar/$id'
   id:
     | '__root__'
     | '/'
@@ -189,10 +211,12 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/register'
     | '/api/idea-submissions'
+    | '/api/profile-avatar'
     | '/ideas/$id'
     | '/ideas/new'
     | '/ideas/'
     | '/api/idea-image/$id'
+    | '/api/profile-avatar/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -206,6 +230,7 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   RegisterRoute: typeof RegisterRoute
   ApiIdeaSubmissionsRoute: typeof ApiIdeaSubmissionsRoute
+  ApiProfileAvatarRoute: typeof ApiProfileAvatarRouteWithChildren
   IdeasIdRoute: typeof IdeasIdRoute
   IdeasNewRoute: typeof IdeasNewRoute
   IdeasIndexRoute: typeof IdeasIndexRoute
@@ -284,6 +309,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIdeaSubmissionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/profile-avatar': {
+      id: '/api/profile-avatar'
+      path: '/api/profile-avatar'
+      fullPath: '/api/profile-avatar'
+      preLoaderRoute: typeof ApiProfileAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ideas/': {
       id: '/ideas/'
       path: '/ideas'
@@ -312,8 +344,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIdeaImageIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/profile-avatar/$id': {
+      id: '/api/profile-avatar/$id'
+      path: '/$id'
+      fullPath: '/api/profile-avatar/$id'
+      preLoaderRoute: typeof ApiProfileAvatarIdRouteImport
+      parentRoute: typeof ApiProfileAvatarRoute
+    }
   }
 }
+
+interface ApiProfileAvatarRouteChildren {
+  ApiProfileAvatarIdRoute: typeof ApiProfileAvatarIdRoute
+}
+
+const ApiProfileAvatarRouteChildren: ApiProfileAvatarRouteChildren = {
+  ApiProfileAvatarIdRoute: ApiProfileAvatarIdRoute,
+}
+
+const ApiProfileAvatarRouteWithChildren =
+  ApiProfileAvatarRoute._addFileChildren(ApiProfileAvatarRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -326,6 +376,7 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   RegisterRoute: RegisterRoute,
   ApiIdeaSubmissionsRoute: ApiIdeaSubmissionsRoute,
+  ApiProfileAvatarRoute: ApiProfileAvatarRouteWithChildren,
   IdeasIdRoute: IdeasIdRoute,
   IdeasNewRoute: IdeasNewRoute,
   IdeasIndexRoute: IdeasIndexRoute,

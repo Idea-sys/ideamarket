@@ -49,6 +49,8 @@ async function requireSocialUser() {
   if (!user || !canComment(user.role)) {
     throw new Error("برای این عملیات با حساب شخصی یا کسب‌وکار وارد شوید.");
   }
+  const { requireIdeaCatalogAccess } = await import("./business-access.server");
+  await requireIdeaCatalogAccess(user);
   return user;
 }
 
@@ -68,6 +70,8 @@ async function requireApprovedIdea(ideaId: string, userId: string, allowOwner: b
 
 export async function readIdeaInteraction(ideaId: string): Promise<IdeaInteractionState | null> {
   const user = await loadSessionUser();
+  const { requireIdeaCatalogAccess } = await import("./business-access.server");
+  await requireIdeaCatalogAccess(user);
   const userId = user?.id ?? "0";
   const [rows] = await getPool().execute<SocialRow[]>(
     `SELECT i.id, i.user_id,
@@ -206,6 +210,8 @@ export async function writeIdeaReaction(
 
 export async function readIdeaComments(ideaId: string, page: number) {
   const viewer = await loadSessionUser();
+  const { requireIdeaCatalogAccess } = await import("./business-access.server");
+  await requireIdeaCatalogAccess(viewer);
   // The approval check is mandatory even for anonymous reads.
   await requireApprovedIdea(ideaId, "0", true);
   const [counts] = await getPool().execute<CountRow[]>(
